@@ -573,7 +573,11 @@ Mobile-
     fetchOrdersData();
   }, [userProfile?.uid, activeTab]);
 
-  const handlePlacePremiumOrder = async (productId: number, data: string) => {
+  const handlePlacePremiumOrder = async (
+    productId: number,
+    data: string,
+    autoResult?: { resultFile?: string; successLink?: string; status?: 'completed' | 'pending' }
+  ) => {
     const product = products.find(p => p.id === productId);
     if (!product || !userProfile) return;
 
@@ -586,16 +590,23 @@ Mobile-
 
     setIsPlacingOrder(true);
     try {
-      const newOrder = {
+      const isInstantCompleted = autoResult?.status === 'completed' && Boolean(autoResult.resultFile || autoResult.successLink);
+      const newOrder: Record<string, any> = {
         uid: userProfile.uid,
         userEmail: userProfile.email,
         serviceId: product.id,
         serviceTitle: product.titleBn,
-        status: 'pending',
+        status: isInstantCompleted ? 'completed' : 'pending',
         data: data,
         price: price,
         createdAt: serverTimestamp()
       };
+      if (autoResult?.resultFile) newOrder.resultFile = autoResult.resultFile;
+      if (autoResult?.successLink) newOrder.successLink = autoResult.successLink;
+      if (isInstantCompleted) {
+        newOrder.completedAt = serverTimestamp();
+        newOrder.adminNote = 'Auto-delivered via API';
+      }
 
       await addDoc(collection(db, 'orders'), newOrder);
       
@@ -855,6 +866,7 @@ Mobile-
         }
       }
 
+      let apiSuccessLink: string | null = null;
       if (selectedProduct.id === 101 && globalSettings?.isAutoSignApiActive) {
         try {
           const response = await axios.post('/api/service/auto-sign', {
@@ -864,8 +876,8 @@ Mobile-
             tokenUrl: globalSettings.autoSignTokenUrl
           });
           if (response.data.success) {
-            const secureUrl = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.pdfUrl)}`;
-            setSuccessLink(secureUrl);
+            apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.pdfUrl)}`;
+            setSuccessLink(apiSuccessLink);
           }
         } catch (e) { console.error("Auto Sign API failed", e); }
       } else if (selectedProduct.id === 102 && globalSettings?.isInfoVerifyApiActive) {
@@ -879,7 +891,8 @@ Mobile-
           });
           if (response.data.success) {
             // For info verify, we might want to show the details in a specific way
-            setSuccessLink("Verification Successful: " + JSON.stringify(response.data.data.details));
+            apiSuccessLink = "Verification Successful: " + JSON.stringify(response.data.data.details);
+            setSuccessLink(apiSuccessLink);
           }
         } catch (e) { console.error("Info Verify API failed", e); }
       } else if (selectedProduct.id === 103 && globalSettings?.isServerCopyApiActive) {
@@ -895,8 +908,8 @@ Mobile-
             tokenUrl: globalSettings.serverCopyTokenUrl
           });
           if (response.data.success) {
-            const secureUrl = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.documentUrl)}`;
-            setSuccessLink(secureUrl);
+            apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.documentUrl)}`;
+            setSuccessLink(apiSuccessLink);
           }
         } catch (e) { console.error("Server Copy API failed", e); }
       } else if (selectedProduct.id === 104 && globalSettings?.isAutoNidApiActive) {
@@ -908,12 +921,13 @@ Mobile-
             nid,
             dob,
             apiKey: globalSettings.autoNidApiKey,
+            apiUrl: globalSettings.autoNidApiUrl,
             isTokenBased: globalSettings.isAutoNidTokenBased,
             tokenUrl: globalSettings.autoNidTokenUrl
           });
-          if (response.data.success) {
-            const secureUrl = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.pdfUrl)}`;
-            setSuccessLink(secureUrl);
+          if (response.data.success && response.data.data?.pdfUrl) {
+            apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.pdfUrl)}`;
+            setSuccessLink(apiSuccessLink);
           }
         } catch (e) { console.error("Auto NID API failed", e); }
       } else if (selectedProduct.id === 105 && globalSettings?.isSmartVoterApiActive) {
@@ -931,7 +945,8 @@ Mobile-
           });
           
           if (response.data.success) {
-            setSuccessLink("Search Result: " + JSON.stringify(response.data.data));
+            apiSuccessLink = "Search Result: " + JSON.stringify(response.data.data);
+            setSuccessLink(apiSuccessLink);
           }
         } catch (e) { console.error("Smart Voter Search API failed", e); }
       }
@@ -945,7 +960,7 @@ Mobile-
       } else if (selectedProduct.autoDeliveryLink) {
         const secureUrl = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(selectedProduct.autoDeliveryLink)}`;
         setSuccessLink(secureUrl);
-      } else {
+      } else if (!apiSuccessLink) {
         setSuccessLink(null);
       }
       
@@ -2983,13 +2998,24 @@ Mobile-
                                       body: JSON.stringify({ 
                                         nid: autoNidNumber,
                                         dob: autoNidDob,
-                                        apiKey: globalSettings.autoNidApiKey || 'mock-key' 
+                                        apiKey: globalSettings.autoNidApiKey || '',
+                                        apiUrl: globalSettings.autoNidApiUrl || '',
+                                        isTokenBased: globalSettings.isAutoNidTokenBased,
+                                        tokenUrl: globalSettings.autoNidTokenUrl
                                       })
                                     });
                                     
                                     const result = await response.json();
                                     if (result.success) {
-                                      await handlePlacePremiumOrder(104, `NID: ${autoNidNumber}\nDOB: ${autoNidDob}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`);
+                                      const pdfUrl = result.data?.pdfUrl;
+                                      if (pdfUrl) {
+                                        setSuccessLink(pdfUrl);
+                                      }
+                                      await handlePlacePremiumOrder(
+                                        104,
+                                        `NID: ${autoNidNumber}\nDOB: ${autoNidDob}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`,
+                                        pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : undefined
+                                      );
                                       setAutoNidNumber('');
                                       setAutoNidDob('');
                                       alert('Auto NID generated successfully via API!');

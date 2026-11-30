@@ -519,28 +519,124 @@ export async function getApp() {
 
   // Auto NID API
   app.post("/api/service/auto-nid", async (req, res) => {
-    const { nid, dob, apiKey, isTokenBased, tokenUrl } = req.body;
+    const { nid, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
     if (!nid || !dob) return res.status(400).json({ success: false, error: "NID and DOB are required" });
-    if (!apiKey) return res.status(401).json({ success: false, error: "API Key is missing" });
-    
-    let finalToken = apiKey;
-    if (isTokenBased && tokenUrl) {
-      const token = await getAccessToken("auto-nid", tokenUrl, apiKey);
+
+    const rawEndpoint = String(apiUrl || process.env.AUTO_NID_API_URL || "https://apiprotal.com/api/v1/autonidpdf").trim();
+    let targetUrl: URL;
+    try {
+      targetUrl = new URL(rawEndpoint);
+    } catch {
+      return res.status(400).json({ success: false, error: "Invalid Auto NID API URL" });
+    }
+
+    let finalToken = String(apiKey || "").trim();
+    if (!finalToken && !targetUrl.searchParams.has("key")) {
+      return res.status(401).json({ success: false, error: "API Key is missing. Please configure it in Admin Panel." });
+    }
+
+    if (isTokenBased && tokenUrl && finalToken) {
+      const token = await getAccessToken("auto-nid", tokenUrl, finalToken);
       if (token) finalToken = token;
     }
 
-    // In a real scenario, you would call the actual provider here
-    // For now, we simulate the logic
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    res.json({
-      success: true,
-      data: {
-        message: "Auto NID generated successfully via API",
-        nid: nid,
-        dob: dob,
-        pdfUrl: "https://example.com/mock-auto-nid.pdf"
+    if (!targetUrl.searchParams.has("key") && finalToken) {
+      targetUrl.searchParams.set("key", finalToken);
+    }
+    targetUrl.searchParams.set("nid", String(nid).trim());
+    targetUrl.searchParams.set("dob", String(dob).trim());
+
+    try {
+      const apiRes = await axios.get(targetUrl.toString(), {
+        headers: { Accept: "application/json" },
+        responseType: "arraybuffer",
+        timeout: 45000,
+        validateStatus: () => true
+      });
+
+      const buffer = Buffer.from(apiRes.data);
+      const contentType = String(apiRes.headers["content-type"] || "").toLowerCase();
+      const isPdfBinary = contentType.includes("application/pdf") || buffer.subarray(0, 5).toString("utf8") === "%PDF-";
+
+      if (isPdfBinary) {
+        const fileName = `autonid_${Date.now()}.pdf`;
+        fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+        return res.json({
+          success: true,
+          data: {
+            message: "Auto NID PDF generated successfully via API",
+            nid: String(nid).trim(),
+            dob: String(dob).trim(),
+            pdfUrl: `/uploads/${fileName}`
+          }
+        });
       }
-    });
+
+      const rawText = buffer.toString("utf8").trim();
+      let parsedJson: any = null;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        return res.status(apiRes.status >= 400 ? apiRes.status : 502).json({
+          success: false,
+          error: rawText.slice(0, 300) || `Unexpected response (${apiRes.status})`
+        });
+      }
+
+      if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
+          success: false,
+          error: parsedJson?.message || parsedJson?.error || "Auto NID API returned an error",
+          details: parsedJson?.errors || undefined
+        });
+      }
+
+      const payload = parsedJson?.data ?? parsedJson;
+      let resolvedPdfUrl: string | null = null;
+      const candidate =
+        (typeof payload === "string" ? payload : null) ||
+        payload?.pdfUrl ||
+        payload?.pdf_url ||
+        payload?.url ||
+        payload?.pdf ||
+        payload?.link ||
+        payload?.file ||
+        payload?.file_url ||
+        parsedJson?.pdfUrl ||
+        parsedJson?.pdf_url ||
+        parsedJson?.url ||
+        parsedJson?.pdf ||
+        null;
+
+      if (typeof candidate === "string" && candidate.trim()) {
+        const trimmed = candidate.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
+          resolvedPdfUrl = trimmed;
+        } else if (trimmed.startsWith("data:application/pdf;base64,") || trimmed.startsWith("JVBERi0")) {
+          const base64Data = trimmed.replace(/^data:application\/pdf;base64,/, "");
+          const fileName = `autonid_${Date.now()}.pdf`;
+          fs.writeFileSync(path.join(uploadsDir, fileName), Buffer.from(base64Data, "base64"));
+          resolvedPdfUrl = `/uploads/${fileName}`;
+        }
+      }
+
+      return res.json({
+        success: true,
+        data: {
+          message: parsedJson?.message || "Auto NID generated successfully via API",
+          nid: String(nid).trim(),
+          dob: String(dob).trim(),
+          pdfUrl: resolvedPdfUrl,
+          result: payload
+        }
+      });
+    } catch (error: any) {
+      console.error("Auto NID API request failed:", error?.message || error);
+      return res.status(502).json({
+        success: false,
+        error: "Failed to reach Auto NID API provider"
+      });
+    }
   });
 
   // Auto Sign Copy API

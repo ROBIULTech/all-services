@@ -116,6 +116,7 @@ export interface GlobalSettings {
   serverCopyApiKey?: string;
   isAutoNidApiActive?: boolean;
   autoNidApiKey?: string;
+  autoNidApiUrl?: string;
   isAutoSignMaintenance?: boolean;
   isInfoVerifyMaintenance?: boolean;
   isServerCopyMaintenance?: boolean;

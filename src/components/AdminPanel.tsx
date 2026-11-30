@@ -71,7 +71,8 @@ import {
   ArrowLeft,
   ShieldAlert,
   Ban,
-  AlertTriangle
+  AlertTriangle,
+  Share2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import axios from 'axios';
@@ -460,6 +461,8 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   const [premiumSearchQuery, setPremiumSearchQuery] = useState('');
   const [userTypeFilter, setUserTypeFilter] = useState<'All' | 'Admin' | 'User'>('All');
   const [viewingUser, setViewingUser] = useState<any | null>(null);
+  const [forwardOrder, setForwardOrder] = useState<Order | null>(null);
+  const [confirmForward, setConfirmForward] = useState<Order | null>(null);
   
   // Confirmation states
   const [deleteConfirm, setDeleteConfirm] = useState<{ type: 'user' | 'order', id: string } | null>(null);
@@ -936,6 +939,7 @@ https://all-services-roan.vercel.app/`;
     serverCopyApiKey: globalSettings?.serverCopyApiKey || '',
     isAutoNidApiActive: globalSettings?.isAutoNidApiActive ?? false,
     autoNidApiKey: globalSettings?.autoNidApiKey || '',
+    autoNidApiUrl: globalSettings?.autoNidApiUrl || '',
     isAutoSignMaintenance: globalSettings?.isAutoSignMaintenance ?? false,
     isInfoVerifyMaintenance: globalSettings?.isInfoVerifyMaintenance ?? false,
     isServerCopyMaintenance: globalSettings?.isServerCopyMaintenance ?? false,
@@ -1007,6 +1011,7 @@ https://all-services-roan.vercel.app/`;
         serverCopyApiKey: globalSettings.serverCopyApiKey || '',
         isAutoNidApiActive: globalSettings.isAutoNidApiActive ?? false,
         autoNidApiKey: globalSettings.autoNidApiKey || '',
+        autoNidApiUrl: globalSettings.autoNidApiUrl || '',
         isAutoSignMaintenance: globalSettings.isAutoSignMaintenance ?? false,
         isInfoVerifyMaintenance: globalSettings.isInfoVerifyMaintenance ?? false,
         isServerCopyMaintenance: globalSettings.isServerCopyMaintenance ?? false,
@@ -1443,37 +1448,6 @@ https://all-services-roan.vercel.app/`;
                                       <p className="text-sm font-bold text-slate-800">
                                         {order.serviceTitle}
                                       </p>
-                                      {(() => {
-                                     const createdDate = u.createdAt ? (u.createdAt.toDate ? u.createdAt.toDate() : new Date(u.createdAt)) : null;
-                                     const approvedDate = u.approvedAt ? (u.approvedAt.toDate ? u.approvedAt.toDate() : new Date(u.approvedAt)) : null;
-
-                                     if (!createdDate && !approvedDate) {
-                                       return <span className="text-xs text-slate-400">N/A</span>;
-                                     }
-
-                                     const formatDate = (date: Date) => {
-                                       const dateStr = date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-                                       const timeStr = date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
-                                       return { dateStr, timeStr };
-                                     };
-
-                                     return (
-                                       <div className="text-xs space-y-1">
-                                         {createdDate && (
-                                           <div>
-                                             <div className="text-[9px] font-bold text-slate-400 uppercase">Reg:</div>
-                                             <p className="font-medium text-slate-700">{formatDate(createdDate).dateStr} {formatDate(createdDate).timeStr}</p>
-                                           </div>
-                                         )}
-                                         {approvedDate && (
-                                           <div>
-                                             <div className="text-[9px] font-bold text-emerald-600 uppercase">Apprv:</div>
-                                             <p className="font-medium text-emerald-700">{formatDate(approvedDate).dateStr} {formatDate(approvedDate).timeStr}</p>
-                                           </div>
-                                         )}
-                                       </div>
-                                     );
-                                   })()}
                                     </div>
                                     <p className="text-xs text-slate-500 line-clamp-1">
                                       User: {order.userEmail}
@@ -2159,6 +2133,20 @@ https://all-services-roan.vercel.app/`;
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
+                                 <button 
+                                   onClick={() => {
+                                     const textToCopy = `Order: ${order.serviceTitle}\nData: ${order.data || "N/A"}`;
+                                     navigator.clipboard.writeText(textToCopy).then(() => {
+                                       alert("Order details copied to clipboard!");
+                                     }).catch(err => {
+                                       console.error('Failed to copy: ', err);
+                                     });
+                                   }}
+                                   className="p-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors"
+                                   title="Copy Order Data"
+                                 >
+                                   <Copy className="w-4 h-4" />
+                                 </button>
                               </div>
                             </td>
                           </tr>
@@ -2681,6 +2669,28 @@ https://all-services-roan.vercel.app/`;
                               </span>
                             </td>
                             <td className="px-6 py-4 text-right">
+                               <button 
+                                 onClick={() => setForwardOrder(order)}
+                                 className="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-100 transition-colors mr-2"
+                                 title="Forward Result"
+                               >
+                                 <Share2 className="w-4 h-4" />
+                               </button>
+                               <button 
+                                 onClick={() => {
+                                    const link = order.successLink || (typeof order.resultFile === 'string' && !order.resultFile.startsWith('data:') ? order.resultFile : '');
+                                    if (link) {
+                                        navigator.clipboard.writeText(link);
+                                        alert('Link copied!');
+                                    } else {
+                                        alert('No link available to copy.');
+                                    }
+                                 }}
+                                 className="p-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors mr-2"
+                                 title="Copy Result Link"
+                               >
+                                 <Copy className="w-4 h-4" />
+                               </button>
                               <button 
                                 onClick={() => setDeleteConfirm({ type: 'order', id: order.id! })}
                                 className="p-1.5 bg-slate-50 text-slate-400 rounded-lg hover:bg-red-50 hover:text-red-600 transition-colors"
@@ -2827,6 +2837,21 @@ https://all-services-roan.vercel.app/`;
                                   title="Delete Permanent"
                                 >
                                   <Trash2 className="w-4 h-4" />
+                                </button>
+                                <button 
+                                   onClick={() => {
+                                     const textToCopy = `Order: ${order.serviceTitle}
+Data: ${order.data || "N/A"}`;
+                                     navigator.clipboard.writeText(textToCopy).then(() => {
+                                       alert("Order details copied to clipboard!");
+                                     }).catch(err => {
+                                       console.error("Failed to copy: ", err);
+                                     });
+                                   }}
+                                   className="p-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 transition-colors"
+                                   title="Copy Order Data"
+                                 >
+                                   <Copy className="w-4 h-4" />
                                 </button>
                               </div>
                             </td>
@@ -5362,6 +5387,17 @@ https://all-services-roan.vercel.app/`;
                             )}
 
                             <div className="space-y-2">
+                              <label className="text-sm font-medium text-slate-700">API Endpoint URL</label>
+                              <input 
+                                type="url"
+                                value={premiumSettingsForm.autoNidApiUrl || ''}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, autoNidApiUrl: e.target.value })}
+                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none transition-all text-sm"
+                                placeholder="https://apiprotal.com/api/v1/autonidpdf"
+                              />
+                            </div>
+
+                            <div className="space-y-2">
                               <label className="text-sm font-medium text-slate-700">API Key</label>
                               <input 
                                 type="password"
@@ -5730,6 +5766,7 @@ https://all-services-roan.vercel.app/`;
                             serverCopyApiKey: premiumSettingsForm.serverCopyApiKey,
                             isAutoNidApiActive: premiumSettingsForm.isAutoNidApiActive,
                             autoNidApiKey: premiumSettingsForm.autoNidApiKey,
+                            autoNidApiUrl: premiumSettingsForm.autoNidApiUrl,
                             isAutoSignMaintenance: premiumSettingsForm.isAutoSignMaintenance,
                             isInfoVerifyMaintenance: premiumSettingsForm.isInfoVerifyMaintenance,
                             isServerCopyMaintenance: premiumSettingsForm.isServerCopyMaintenance,
@@ -6185,6 +6222,36 @@ https://all-services-roan.vercel.app/`;
               
               <div className="p-6 space-y-6">
                 <div className="space-y-4">
+                  {/* Import from Completed Order */}
+                  <div className="p-4 bg-indigo-50 border border-indigo-200 rounded-2xl">
+                    <label className="text-xs font-bold text-indigo-700 uppercase mb-2 block">Import Result from Completed Order</label>
+                    <select
+                      className="w-full px-3 py-2 bg-white border border-indigo-200 rounded-xl text-sm"
+                      onChange={(e) => {
+                        const selectedId = e.target.value;
+                        if (!selectedId) return;
+                        const completedOrder = orders.find(o => o.id === selectedId);
+                        if (completedOrder) {
+                          setSuccessLinkInput(completedOrder.successLink || '');
+                          if (completedOrder.resultFile) {
+                              setResultFile(completedOrder.resultFile);
+                              // Assuming result file might need to be treated as a string or obj
+                              setOrderResultFileObj({ name: 'Imported File', size: 0 } as any); 
+                          }
+                          setAdminNote(`Imported data from completed order ${completedOrder.id}`);
+                        }
+                      }}
+                    >
+                      <option value="">Select a completed order...</option>
+                      {orders
+                        .filter(o => o.status === 'completed')
+                        .slice(0, 10)
+                        .map(o => (
+                          <option key={o.id} value={o.id}>{o.serviceTitle} ({o.userEmail})</option>
+                        ))}
+                    </select>
+                  </div>
+
                   <div className="p-4 bg-indigo-50 border border-indigo-100 rounded-2xl">
                     <p className="text-[10px] font-bold text-indigo-400 uppercase tracking-wider mb-1">Service Title</p>
                     <p className="text-sm font-bold text-indigo-900">{completingOrder.serviceTitle}</p>
@@ -6320,6 +6387,78 @@ https://all-services-roan.vercel.app/`;
                       'অর্ডার সম্পন্ন করুন'
                     )}
                   </button>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Forward Result Modal */}
+      <AnimatePresence>
+        {forwardOrder && (
+          <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setForwardOrder(null)}
+              className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+            />
+            <motion.div 
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="relative w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden"
+            >
+              <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+                <h3 className="text-xl font-bold text-slate-900">Forward Result to Order</h3>
+                <button onClick={() => setForwardOrder(null)} className="p-2 hover:bg-slate-100 rounded-full transition-colors">
+                  <X className="w-5 h-5 text-slate-400" />
+                </button>
+              </div>
+              
+              <div className="p-6 space-y-4">
+                <p className="text-sm text-slate-600">Select a pending order to forward the result of <strong>{forwardOrder.serviceTitle}</strong>:</p>
+                <div className="max-h-60 overflow-y-auto space-y-2">
+                  {confirmForward ? (
+                    <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-center space-y-4">
+                      <p className="text-sm font-bold text-slate-900">Are you sure you want to forward the result to <strong>{confirmForward.serviceTitle}</strong> ({confirmForward.userEmail})?</p>
+                      <div className="flex gap-2">
+                        <button 
+                          onClick={() => setConfirmForward(null)}
+                          className="flex-1 py-2 bg-slate-200 text-slate-700 font-bold rounded-xl hover:bg-slate-300"
+                        >
+                          Cancel
+                        </button>
+                        <button 
+                          onClick={async () => {
+                            await updateOrderStatus(confirmForward.id!, confirmForward.status, 'Forwarded result from order ' + forwardOrder!.id, forwardOrder!.resultFile ?? undefined, forwardOrder!.successLink ?? undefined);
+                            setForwardOrder(null);
+                            setConfirmForward(null);
+                            setSuccessMessage({ title: 'Success!', message: `Result forwarded to ${confirmForward.serviceTitle} for ${confirmForward.userEmail}` });
+                            setShowSuccess(true);
+                          }}
+                          className="flex-1 py-2 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700"
+                        >
+                          Confirm
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    orders
+                      .filter(o => o.status === 'pending')
+                      .map(o => (
+                        <button 
+                          key={o.id}
+                          onClick={() => setConfirmForward(o)}
+                          className="w-full p-4 text-left bg-slate-50 border border-slate-200 rounded-2xl hover:bg-indigo-50 transition-colors"
+                        >
+                          <p className="font-bold text-slate-900">{o.serviceTitle}</p>
+                          <p className="text-xs text-slate-500">{o.userEmail}</p>
+                        </button>
+                      ))
+                  )}
                 </div>
               </div>
             </motion.div>
