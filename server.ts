@@ -535,9 +535,9 @@ export async function getApp() {
       return res.status(400).json({ success: false, error: "Invalid Auto NID API URL" });
     }
 
-    let finalToken = String(apiKey || "").trim();
+    let finalToken = String(apiKey || process.env.AUTO_NID_API_KEY || "").trim();
     if (!finalToken && !targetUrl.searchParams.has("key")) {
-      return res.status(401).json({ success: false, error: "API Key is missing. Please configure it in Admin Panel." });
+      return res.status(401).json({ success: false, error: "API Key is missing. Please enter and Save API Key in Admin Panel." });
     }
 
     if (isTokenBased && tokenUrl && finalToken) {

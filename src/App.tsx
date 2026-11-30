@@ -419,6 +419,13 @@ export default function App() {
     try {
       const settingsRef = doc(db, 'settings', 'general');
       await setDoc(settingsRef, updates, { merge: true });
+      setGlobalSettings(prev => {
+        const next = { ...prev, ...updates };
+        try {
+          localStorage.setItem('global_settings', JSON.stringify(next));
+        } catch (_) {}
+        return next;
+      });
     } catch (error) {
       console.error('Error updating global settings:', error);
       alert('Failed to update settings.');
@@ -461,12 +468,13 @@ export default function App() {
     // 1. Fetch global settings once on load
     const settingsRef = doc(db, 'settings', 'general');
     const fetchSettings = async () => {
-      // Check localStorage for cached settings
+      // Load cached settings immediately for fast initial render, then still fetch fresh settings from Firestore
       const cachedSettings = localStorage.getItem('global_settings');
       if (cachedSettings) {
-        setGlobalSettings(JSON.parse(cachedSettings));
-        initializationRef.current.settings = true;
-        return;
+        try {
+          setGlobalSettings(JSON.parse(cachedSettings));
+          initializationRef.current.settings = true;
+        } catch (_) {}
       }
       
       try {

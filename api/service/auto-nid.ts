@@ -64,9 +64,9 @@ export default async function handler(req: IncomingMessage & { method?: string; 
       return sendJson(res, 400, { success: false, error: "Invalid Auto NID API URL" });
     }
 
-    let finalToken = String(apiKey || "").trim();
+    let finalToken = String(apiKey || process.env.AUTO_NID_API_KEY || "").trim();
     if (!finalToken && !targetUrl.searchParams.has("key")) {
-      return sendJson(res, 401, { success: false, error: "API Key is missing. Please configure it in Admin Panel." });
+      return sendJson(res, 401, { success: false, error: "API Key is missing. Please enter and Save API Key in Admin Panel." });
     }
 
     if (isTokenBased && tokenUrl && finalToken) {
