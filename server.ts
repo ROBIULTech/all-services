@@ -527,7 +527,27 @@ export async function getApp() {
     const { nid, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
     if (!nid || !dob) return res.status(400).json({ success: false, error: "NID and DOB are required" });
 
-    const rawEndpoint = String(apiUrl || process.env.AUTO_NID_API_URL || "https://apiprotal.com/api/v1/autonidpdf").trim();
+    let resolvedApiKey = String(apiKey || process.env.AUTO_NID_API_KEY || "").trim();
+    let resolvedApiUrl = String(apiUrl || process.env.AUTO_NID_API_URL || "").trim();
+
+    if (!resolvedApiKey || !resolvedApiUrl) {
+      try {
+        const settingsSnap = await getDoc(doc(db, "settings", "general"));
+        if (settingsSnap.exists()) {
+          const settingsData = settingsSnap.data() as any;
+          if (!resolvedApiKey && settingsData?.autoNidApiKey) {
+            resolvedApiKey = String(settingsData.autoNidApiKey).trim();
+          }
+          if (!resolvedApiUrl && settingsData?.autoNidApiUrl) {
+            resolvedApiUrl = String(settingsData.autoNidApiUrl).trim();
+          }
+        }
+      } catch (err) {
+        console.warn("Server Firestore settings fallback failed:", err);
+      }
+    }
+
+    const rawEndpoint = resolvedApiUrl || "https://apiprotal.com/api/v1/autonidpdf";
     let targetUrl: URL;
     try {
       targetUrl = new URL(rawEndpoint);
@@ -535,7 +555,7 @@ export async function getApp() {
       return res.status(400).json({ success: false, error: "Invalid Auto NID API URL" });
     }
 
-    let finalToken = String(apiKey || process.env.AUTO_NID_API_KEY || "").trim();
+    let finalToken = resolvedApiKey;
     if (!finalToken && !targetUrl.searchParams.has("key")) {
       return res.status(401).json({ success: false, error: "API Key is missing. Please enter and Save API Key in Admin Panel." });
     }

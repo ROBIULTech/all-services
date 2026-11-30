@@ -917,6 +917,7 @@ https://all-services-roan.vercel.app/`;
     photoURL: userProfile.photoURL || ''
   });
 
+  const [showAutoNidApiKey, setShowAutoNidApiKey] = useState(true);
   const [premiumSettingsForm, setPremiumSettingsForm] = useState({
     premiumUnlockFee: globalSettings?.premiumUnlockFee || 500,
     isPremiumFeatureActive: globalSettings?.isPremiumFeatureActive ?? true,
@@ -5326,8 +5327,20 @@ Data: ${order.data || "N/A"}`;
 
                       {/* Auto NID API Settings */}
                       <div className="bg-white p-4 rounded-lg border border-slate-200 space-y-4">
-                        <div className="flex items-center justify-between">
-                          <h5 className="font-bold text-slate-800">অটো এনআইডি (Auto NID)</h5>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h5 className="font-bold text-slate-800">অটো এনআইডি (Auto NID)</h5>
+                            <span
+                              className={cn(
+                                "text-[11px] font-bold px-2.5 py-0.5 rounded-full border",
+                                globalSettings?.autoNidApiKey?.trim()
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-amber-50 text-amber-700 border-amber-200"
+                              )}
+                            >
+                              {globalSettings?.autoNidApiKey?.trim() ? '✅ API Key সেভ করা আছে' : '⚠️ API Key সেভ করা নেই'}
+                            </span>
+                          </div>
                           <div className="flex items-center gap-4">
                             <label className="relative inline-flex items-center cursor-pointer" title="Maintenance Mode">
                               <input 
@@ -5399,16 +5412,47 @@ Data: ${order.data || "N/A"}`;
 
                             <div className="space-y-2">
                               <label className="text-sm font-medium text-slate-700">API Key</label>
-                              <input 
-                                type="password"
-                                value={premiumSettingsForm.autoNidApiKey || ''}
-                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, autoNidApiKey: e.target.value })}
-                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none transition-all"
-                                placeholder="Enter API Key for Auto NID"
-                              />
+                              <div className="relative">
+                                <input 
+                                  type={showAutoNidApiKey ? "text" : "password"}
+                                  autoComplete="off"
+                                  value={premiumSettingsForm.autoNidApiKey || ''}
+                                  onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, autoNidApiKey: e.target.value })}
+                                  className="w-full pl-4 pr-11 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none transition-all font-mono text-sm"
+                                  placeholder="Enter API Key for Auto NID"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowAutoNidApiKey(prev => !prev)}
+                                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                                  title={showAutoNidApiKey ? 'Hide API Key' : 'Show API Key'}
+                                >
+                                  {showAutoNidApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                </button>
+                              </div>
                             </div>
                           </div>
                         )}
+                        <div className="pt-2 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await updateGlobalSettings({
+                                isAutoNidApiActive: premiumSettingsForm.isAutoNidApiActive,
+                                isAutoNidMaintenance: premiumSettingsForm.isAutoNidMaintenance,
+                                isAutoNidTokenBased: premiumSettingsForm.isAutoNidTokenBased,
+                                autoNidTokenUrl: (premiumSettingsForm.autoNidTokenUrl || '').trim(),
+                                autoNidApiUrl: (premiumSettingsForm.autoNidApiUrl || '').trim(),
+                                autoNidApiKey: (premiumSettingsForm.autoNidApiKey || '').trim()
+                              });
+                              setSuccessMessage({ title: 'Success!', message: 'Auto NID settings saved successfully.' });
+                              setShowSuccess(true);
+                            }}
+                            className="bg-purple-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-purple-700 transition-all shadow-sm active:scale-95"
+                          >
+                            Save Auto NID Settings
+                          </button>
+                        </div>
                       </div>
 
                       {/* Smart Voter Search API Settings */}
@@ -5765,8 +5809,8 @@ Data: ${order.data || "N/A"}`;
                             isServerCopyApiActive: premiumSettingsForm.isServerCopyApiActive,
                             serverCopyApiKey: premiumSettingsForm.serverCopyApiKey,
                             isAutoNidApiActive: premiumSettingsForm.isAutoNidApiActive,
-                            autoNidApiKey: premiumSettingsForm.autoNidApiKey,
-                            autoNidApiUrl: premiumSettingsForm.autoNidApiUrl,
+                            autoNidApiKey: (premiumSettingsForm.autoNidApiKey || '').trim(),
+                            autoNidApiUrl: (premiumSettingsForm.autoNidApiUrl || '').trim(),
                             isAutoSignMaintenance: premiumSettingsForm.isAutoSignMaintenance,
                             isInfoVerifyMaintenance: premiumSettingsForm.isInfoVerifyMaintenance,
                             isServerCopyMaintenance: premiumSettingsForm.isServerCopyMaintenance,

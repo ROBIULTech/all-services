@@ -33,6 +33,27 @@ function sendJson(res: ServerResponse & { status?: (code: number) => any; json?:
   res.end(JSON.stringify(payload));
 }
 
+const FIRESTORE_SETTINGS_DOC_URL =
+  "https://firestore.googleapis.com/v1/projects/gen-lang-client-0379653939/databases/ai-studio-59078ed3-b045-488f-8299-69d387bc46e7/documents/settings/general";
+
+async function fetchFirestoreAutoNidConfig(): Promise<{ apiKey?: string; apiUrl?: string }> {
+  try {
+    const res = await fetch(FIRESTORE_SETTINGS_DOC_URL, {
+      headers: { Accept: "application/json" }
+    });
+    if (!res.ok) return {};
+    const docData: any = await res.json();
+    const fields = docData?.fields || {};
+    return {
+      apiKey: fields.autoNidApiKey?.stringValue?.trim() || "",
+      apiUrl: fields.autoNidApiUrl?.stringValue?.trim() || ""
+    };
+  } catch (err) {
+    console.warn("Firestore settings fallback fetch failed:", err);
+    return {};
+  }
+}
+
 export default async function handler(req: IncomingMessage & { method?: string; body?: any }, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -56,7 +77,16 @@ export default async function handler(req: IncomingMessage & { method?: string; 
       return sendJson(res, 400, { success: false, error: "NID and DOB are required" });
     }
 
-    const rawEndpoint = String(apiUrl || process.env.AUTO_NID_API_URL || "https://apiprotal.com/api/v1/autonidpdf").trim();
+    let resolvedApiKey = String(apiKey || process.env.AUTO_NID_API_KEY || "").trim();
+    let resolvedApiUrl = String(apiUrl || process.env.AUTO_NID_API_URL || "").trim();
+
+    if (!resolvedApiKey || !resolvedApiUrl) {
+      const firestoreConfig = await fetchFirestoreAutoNidConfig();
+      if (!resolvedApiKey && firestoreConfig.apiKey) resolvedApiKey = firestoreConfig.apiKey;
+      if (!resolvedApiUrl && firestoreConfig.apiUrl) resolvedApiUrl = firestoreConfig.apiUrl;
+    }
+
+    const rawEndpoint = resolvedApiUrl || "https://apiprotal.com/api/v1/autonidpdf";
     let targetUrl: URL;
     try {
       targetUrl = new URL(rawEndpoint);
@@ -64,7 +94,7 @@ export default async function handler(req: IncomingMessage & { method?: string; 
       return sendJson(res, 400, { success: false, error: "Invalid Auto NID API URL" });
     }
 
-    let finalToken = String(apiKey || process.env.AUTO_NID_API_KEY || "").trim();
+    let finalToken = resolvedApiKey;
     if (!finalToken && !targetUrl.searchParams.has("key")) {
       return sendJson(res, 401, { success: false, error: "API Key is missing. Please enter and Save API Key in Admin Panel." });
     }

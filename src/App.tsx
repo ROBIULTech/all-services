@@ -465,20 +465,19 @@ export default function App() {
   }, [globalSettings.siteName, globalSettings.siteDescription, globalSettings.logoUrl]);
 
   useEffect(() => {
-    // 1. Fetch global settings once on load
+    // 1. Subscribe to global settings in real time (pre-hydrating from localStorage first)
     const settingsRef = doc(db, 'settings', 'general');
-    const fetchSettings = async () => {
-      // Load cached settings immediately for fast initial render, then still fetch fresh settings from Firestore
-      const cachedSettings = localStorage.getItem('global_settings');
-      if (cachedSettings) {
-        try {
-          setGlobalSettings(JSON.parse(cachedSettings));
-          initializationRef.current.settings = true;
-        } catch (_) {}
-      }
-      
+    const cachedSettings = localStorage.getItem('global_settings');
+    if (cachedSettings) {
       try {
-        const docSnap = await getDoc(settingsRef);
+        setGlobalSettings(JSON.parse(cachedSettings));
+        initializationRef.current.settings = true;
+      } catch (_) {}
+    }
+
+    const unsubscribeSettings = onSnapshot(
+      settingsRef,
+      async (docSnap) => {
         if (docSnap.exists()) {
           const data = docSnap.data() as GlobalSettings;
           const settings = {
@@ -495,7 +494,9 @@ export default function App() {
             smsGatewayToken: ''
           };
           setGlobalSettings(settings);
-          localStorage.setItem('global_settings', JSON.stringify(settings));
+          try {
+            localStorage.setItem('global_settings', JSON.stringify(settings));
+          } catch (_) {}
           initializationRef.current.settings = true;
         } else if (!initializationRef.current.settings) {
           initializationRef.current.settings = true;
@@ -511,15 +512,19 @@ export default function App() {
             isTelegramNotifyActive: false,
             isWhatsappNotifyActive: false
           };
-          await setDoc(settingsRef, initialSettings);
-          setGlobalSettings(initialSettings);
-          localStorage.setItem('global_settings', JSON.stringify(initialSettings));
+          try {
+            await setDoc(settingsRef, initialSettings);
+            setGlobalSettings(initialSettings);
+            localStorage.setItem('global_settings', JSON.stringify(initialSettings));
+          } catch (initError) {
+            console.error('Error initializing settings:', initError);
+          }
         }
-      } catch (error) {
-        console.error('Error fetching/initializing settings:', error);
+      },
+      (error) => {
+        console.error('Error subscribing to settings:', error);
       }
-    };
-    fetchSettings();
+    );
 
     // 2. Auth State Listener (Real Firebase Auth)
     const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -614,6 +619,7 @@ export default function App() {
     });
 
     return () => {
+      unsubscribeSettings();
       unsubscribeAuth();
     };
   }, []);
