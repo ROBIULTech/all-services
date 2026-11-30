@@ -53,9 +53,15 @@ async function getAccessToken(serviceName: string, tokenUrl: string, apiKey: str
   }
 }
 
-const uploadsDir = path.join(process.cwd(), "public", "uploads");
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
+const uploadsDir = process.env.VERCEL
+  ? path.join("/tmp", "uploads")
+  : path.join(process.cwd(), "public", "uploads");
+try {
+  if (!fs.existsSync(uploadsDir)) {
+    fs.mkdirSync(uploadsDir, { recursive: true });
+  }
+} catch (dirErr) {
+  console.warn("Could not initialize uploadsDir:", dirErr);
 }
 
 const diskStorage = multer.diskStorage({
@@ -559,15 +565,21 @@ export async function getApp() {
       const isPdfBinary = contentType.includes("application/pdf") || buffer.subarray(0, 5).toString("utf8") === "%PDF-";
 
       if (isPdfBinary) {
-        const fileName = `autonid_${Date.now()}.pdf`;
-        fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+        let pdfResultUrl = "";
+        if (process.env.VERCEL || buffer.length <= 750 * 1024) {
+          pdfResultUrl = `data:application/pdf;base64,${buffer.toString("base64")}`;
+        } else {
+          const fileName = `autonid_${Date.now()}.pdf`;
+          fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+          pdfResultUrl = `/uploads/${fileName}`;
+        }
         return res.json({
           success: true,
           data: {
             message: "Auto NID PDF generated successfully via API",
             nid: String(nid).trim(),
             dob: String(dob).trim(),
-            pdfUrl: `/uploads/${fileName}`
+            pdfUrl: pdfResultUrl
           }
         });
       }
@@ -614,9 +626,13 @@ export async function getApp() {
           resolvedPdfUrl = trimmed;
         } else if (trimmed.startsWith("data:application/pdf;base64,") || trimmed.startsWith("JVBERi0")) {
           const base64Data = trimmed.replace(/^data:application\/pdf;base64,/, "");
-          const fileName = `autonid_${Date.now()}.pdf`;
-          fs.writeFileSync(path.join(uploadsDir, fileName), Buffer.from(base64Data, "base64"));
-          resolvedPdfUrl = `/uploads/${fileName}`;
+          if (process.env.VERCEL || base64Data.length <= 900 * 1024) {
+            resolvedPdfUrl = `data:application/pdf;base64,${base64Data}`;
+          } else {
+            const fileName = `autonid_${Date.now()}.pdf`;
+            fs.writeFileSync(path.join(uploadsDir, fileName), Buffer.from(base64Data, "base64"));
+            resolvedPdfUrl = `/uploads/${fileName}`;
+          }
         }
       }
 

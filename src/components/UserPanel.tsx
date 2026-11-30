@@ -3005,7 +3005,14 @@ Mobile-
                                       })
                                     });
                                     
-                                    const result = await response.json();
+                                    const rawResponseText = await response.text();
+                                    let result: any = null;
+                                    try {
+                                      result = JSON.parse(rawResponseText);
+                                    } catch {
+                                      alert(`API Error (${response.status}): Server returned an invalid response. Please check your deployment/backend.`);
+                                      return;
+                                    }
                                     if (result.success) {
                                       const pdfUrl = result.data?.pdfUrl;
                                       if (pdfUrl) {
@@ -3020,10 +3027,10 @@ Mobile-
                                       setAutoNidDob('');
                                       alert('Auto NID generated successfully via API!');
                                     } else {
-                                      alert(`API Error: ${result.error}`);
+                                      alert(`API Error: ${result.error || 'Unknown error'}`);
                                     }
-                                  } catch (error) {
-                                    alert('Failed to connect to API');
+                                  } catch (error: any) {
+                                    alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
                                   } finally {
                                     setIsPlacingOrder(false);
                                   }
