@@ -303,7 +303,7 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
             width: '704px',
             minWidth: '704px',
             boxSizing: 'border-box',
-            fontFamily: "'Noto Sans Bengali', 'Hind Siliguri', 'SolaimanLipi', Arial, sans-serif",
+            fontFamily: "'SolaimanLipi', 'Kalpurush', 'Noto Sans Bengali', Arial, sans-serif",
             color: '#000000'
           }}
         >
