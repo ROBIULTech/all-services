@@ -686,12 +686,12 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                   marginBottom: '0px',
                   gap: '6px',
                   fontSize: '8.4px',
-                  lineHeight: 1.3,
+                  lineHeight: 1.35,
                   color: '#000000',
                   fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif"
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'nowrap', paddingBottom: '2px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'nowrap', paddingBottom: '6px' }}>
                   <span>
                     রক্তের গ্রুপ/
                     <span style={{ fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '7.8px' }}>Blood Group:</span>{' '}
@@ -708,7 +708,8 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                     height: '13px',
                     width: 'auto',
                     display: 'block',
-                    flexShrink: 0
+                    flexShrink: 0,
+                    alignSelf: 'flex-end'
                   }}
                 />
               </div>
