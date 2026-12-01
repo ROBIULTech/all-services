@@ -936,10 +936,11 @@ export async function getApp() {
 
   // Info Verification & Biometric Checker API
   app.post("/api/service/info-verify", async (req, res) => {
-    const { category, number, phone, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
+    const { category, number, phone, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
     const trimmedPhone = String(phone || "").trim();
     const trimmedNumber = String(number || trimmedPhone || "").trim();
     const trimmedCategory = String(category || "").trim();
+    const trimmedDob = String(dob || "").trim();
     if (!trimmedNumber && !trimmedPhone) {
       return res.status(400).json({ success: false, error: "যাচাইয়ের জন্য ফোন নম্বর বা তথ্য লিখুন।" });
     }
@@ -1011,6 +1012,9 @@ export async function getApp() {
     if (trimmedNumber && !targetUrl.searchParams.has("number")) {
       targetUrl.searchParams.set("number", trimmedNumber);
     }
+    if (trimmedDob && !targetUrl.searchParams.has("dob")) {
+      targetUrl.searchParams.set("dob", trimmedDob);
+    }
     if (trimmedCategory && !targetUrl.searchParams.has("category")) {
       targetUrl.searchParams.set("category", trimmedCategory);
     }
@@ -1030,19 +1034,25 @@ export async function getApp() {
         validateStatus: () => true
       });
 
-      // If provider validates specific parameter alias (e.g. mobile, phone, msisdn, nid)
+      // If provider validates specific parameter alias (e.g. mobile, phone, msisdn, nid, dob)
       if (apiRes.status === 422 || apiRes.status === 400) {
         const errText = Buffer.from(apiRes.data).toString("utf8").toLowerCase();
-        const retryAliases: Array<"mobile" | "phone" | "msisdn" | "nid" | "tin" | "sim"> = ["phone", "mobile", "msisdn", "nid", "sim"];
+        const retryAliases: Array<"mobile" | "phone" | "msisdn" | "nid" | "tin" | "sim" | "dob" | "date_of_birth" | "birth_date"> = ["phone", "mobile", "msisdn", "nid", "sim", "dob", "date_of_birth", "birth_date"];
         const matchedAlias = retryAliases.find((alias) => errText.includes(alias));
         if (matchedAlias && !targetUrl.searchParams.has(matchedAlias)) {
-          targetUrl.searchParams.set(matchedAlias, effectivePhone || trimmedNumber);
-          apiRes = await axios.get(targetUrl.toString(), {
-            headers: reqHeaders,
-            responseType: "arraybuffer",
-            timeout: 45000,
-            validateStatus: () => true
-          });
+          const aliasValue =
+            matchedAlias === "dob" || matchedAlias === "date_of_birth" || matchedAlias === "birth_date"
+              ? trimmedDob
+              : (effectivePhone || trimmedNumber);
+          if (aliasValue) {
+            targetUrl.searchParams.set(matchedAlias, aliasValue);
+            apiRes = await axios.get(targetUrl.toString(), {
+              headers: reqHeaders,
+              responseType: "arraybuffer",
+              timeout: 45000,
+              validateStatus: () => true
+            });
+          }
         }
       }
 
@@ -1053,6 +1063,7 @@ export async function getApp() {
             category: trimmedCategory,
             phone: effectivePhone || undefined,
             number: trimmedNumber,
+            dob: trimmedDob || undefined,
             mobile: effectivePhone || (/^(\+?88)?01\d{9}$/.test(trimmedNumber) ? trimmedNumber : undefined),
             nid: /^\d{10,17}$/.test(trimmedNumber) ? trimmedNumber : undefined
           },

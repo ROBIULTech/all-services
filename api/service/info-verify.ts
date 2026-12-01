@@ -60,10 +60,11 @@ export default async function handler(req: IncomingMessage & { method?: string; 
 
   try {
     const body = await readJsonBody(req);
-    const { category, number, phone, apiKey, apiUrl, isTokenBased, tokenUrl } = body || {};
+    const { category, number, phone, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = body || {};
     const trimmedPhone = String(phone || "").trim();
     const trimmedNumber = String(number || trimmedPhone || "").trim();
     const trimmedCategory = String(category || "").trim();
+    const trimmedDob = String(dob || "").trim();
 
     if (!trimmedNumber && !trimmedPhone) {
       return sendJson(res, 400, { success: false, error: "যাচাইয়ের জন্য ফোন নম্বর বা তথ্য লিখুন।" });
@@ -134,6 +135,9 @@ export default async function handler(req: IncomingMessage & { method?: string; 
     if (trimmedNumber && !targetUrl.searchParams.has("number")) {
       targetUrl.searchParams.set("number", trimmedNumber);
     }
+    if (trimmedDob && !targetUrl.searchParams.has("dob")) {
+      targetUrl.searchParams.set("dob", trimmedDob);
+    }
     if (trimmedCategory && !targetUrl.searchParams.has("category")) {
       targetUrl.searchParams.set("category", trimmedCategory);
     }
@@ -160,16 +164,22 @@ export default async function handler(req: IncomingMessage & { method?: string; 
 
       if (apiRes.status === 422 || apiRes.status === 400) {
         const errText = buffer.toString("utf8").toLowerCase();
-        const retryAliases = ["phone", "mobile", "msisdn", "nid", "sim"] as const;
+        const retryAliases = ["phone", "mobile", "msisdn", "nid", "sim", "dob", "date_of_birth", "birth_date"] as const;
         const matchedAlias = retryAliases.find((alias) => errText.includes(alias));
         if (matchedAlias && !targetUrl.searchParams.has(matchedAlias)) {
-          targetUrl.searchParams.set(matchedAlias, effectivePhone || trimmedNumber);
-          apiRes = await fetch(targetUrl.toString(), {
-            method: "GET",
-            headers: reqHeaders,
-            signal: controller.signal
-          });
-          buffer = Buffer.from(await apiRes.arrayBuffer());
+          const aliasValue =
+            matchedAlias === "dob" || matchedAlias === "date_of_birth" || matchedAlias === "birth_date"
+              ? trimmedDob
+              : (effectivePhone || trimmedNumber);
+          if (aliasValue) {
+            targetUrl.searchParams.set(matchedAlias, aliasValue);
+            apiRes = await fetch(targetUrl.toString(), {
+              method: "GET",
+              headers: reqHeaders,
+              signal: controller.signal
+            });
+            buffer = Buffer.from(await apiRes.arrayBuffer());
+          }
         }
       }
 
@@ -181,6 +191,7 @@ export default async function handler(req: IncomingMessage & { method?: string; 
             category: trimmedCategory,
             phone: effectivePhone || undefined,
             number: trimmedNumber,
+            dob: trimmedDob || undefined,
             mobile: effectivePhone || (/^(\+?88)?01\d{9}$/.test(trimmedNumber) ? trimmedNumber : undefined),
             nid: /^\d{10,17}$/.test(trimmedNumber) ? trimmedNumber : undefined
           }),

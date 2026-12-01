@@ -262,6 +262,7 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
   const [infoCategory, setInfoCategory] = useState('Biometric Checker');
   const [infoNumber, setInfoNumber] = useState('');
   const [infoPhone, setInfoPhone] = useState('');
+  const [infoDob, setInfoDob] = useState('');
   const [serverCopyNid, setServerCopyNid] = useState('');
   const [photoNid, setPhotoNid] = useState('');
   const [photoDob, setPhotoDob] = useState('');
@@ -2697,6 +2698,19 @@ Mobile-
                                   />
                                 </div>
                               )}
+
+                              <div className="space-y-2">
+                                <label className="block text-sm font-bold text-slate-700">
+                                  জন্ম তারিখ (YYYY-MM-DD)
+                                </label>
+                                <input 
+                                  type="text" 
+                                  value={infoDob || ''}
+                                  onChange={(e) => setInfoDob(e.target.value)}
+                                  placeholder="যেমন: 2000-01-01"
+                                  className="w-full border border-slate-300 rounded-lg px-4 py-3 text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all font-mono"
+                                />
+                              </div>
                             </div>
 
                             <button 
@@ -2704,6 +2718,7 @@ Mobile-
                                 const isPhoneOnly = infoCategory === 'Biometric Checker' || infoCategory === 'Mobile Number';
                                 const trimmedPhone = infoPhone.trim();
                                 const trimmedNumber = isPhoneOnly ? trimmedPhone : (infoNumber.trim() || trimmedPhone);
+                                const trimmedDob = infoDob.trim();
                                 if (globalSettings?.isInfoVerifyApiActive) {
                                   // API Mode
                                   setIsPlacingOrder(true);
@@ -2723,6 +2738,7 @@ Mobile-
                                         category: infoCategory,
                                         number: trimmedNumber,
                                         phone: trimmedPhone,
+                                        dob: trimmedDob,
                                         apiKey: (globalSettings.infoVerifyApiKey || '').trim(),
                                         apiUrl: (globalSettings.infoVerifyApiUrl || '').trim(),
                                         isTokenBased: globalSettings.isInfoVerifyTokenBased,
@@ -2748,13 +2764,14 @@ Mobile-
                                         : JSON.stringify(result.data?.details || result.data, null, 2);
                                       await handlePlacePremiumOrder(
                                         102,
-                                        `Category: ${infoCategory}\nPhone: ${trimmedPhone}\n${!isPhoneOnly && infoNumber.trim() ? `Number: ${infoNumber.trim()}\n` : ''}\nAPI Result:\n${detailsStr}`,
+                                        `Category: ${infoCategory}\nPhone: ${trimmedPhone}\n${trimmedDob ? `DOB: ${trimmedDob}\n` : ''}${!isPhoneOnly && infoNumber.trim() ? `Number: ${infoNumber.trim()}\n` : ''}\nAPI Result:\n${detailsStr}`,
                                         pdfUrl
                                           ? { resultFile: pdfUrl, status: 'completed' }
                                           : { status: 'completed' }
                                       );
                                       setInfoPhone('');
                                       setInfoNumber('');
+                                      setInfoDob('');
                                       alert('Information & Biometric verified successfully via API!');
                                     } else {
                                       alert(`API Error: ${result.error || 'Unknown error'}`);
@@ -2767,12 +2784,13 @@ Mobile-
                                 } else {
                                   // Manual Mode
                                   const manualData = isPhoneOnly
-                                    ? `Category: ${infoCategory}\nPhone: ${trimmedPhone}`
-                                    : `Category: ${infoCategory}\nNumber: ${infoNumber.trim()}${trimmedPhone ? `\nPhone: ${trimmedPhone}` : ''}`;
+                                    ? `Category: ${infoCategory}\nPhone: ${trimmedPhone}${trimmedDob ? `\nDOB: ${trimmedDob}` : ''}`
+                                    : `Category: ${infoCategory}\nNumber: ${infoNumber.trim()}${trimmedPhone ? `\nPhone: ${trimmedPhone}` : ''}${trimmedDob ? `\nDOB: ${trimmedDob}` : ''}`;
                                   const success = await handlePlacePremiumOrder(102, manualData);
                                   if (success) {
                                     setInfoPhone('');
                                     setInfoNumber('');
+                                    setInfoDob('');
                                   }
                                 }
                               }}
