@@ -423,6 +423,7 @@ export default function App() {
         const next = { ...prev, ...updates };
         try {
           localStorage.setItem('global_settings', JSON.stringify(next));
+          localStorage.setItem('global_settings_ts', String(Date.now()));
         } catch (_) {}
         return next;
       });
@@ -465,9 +466,12 @@ export default function App() {
   }, [globalSettings.siteName, globalSettings.siteDescription, globalSettings.logoUrl]);
 
   useEffect(() => {
-    // 1. Subscribe to global settings in real time (pre-hydrating from localStorage first)
+    // 1. Fetch global settings with short localStorage TTL to protect Firestore read quota
     const settingsRef = doc(db, 'settings', 'general');
     const cachedSettings = localStorage.getItem('global_settings');
+    const cachedTs = Number(localStorage.getItem('global_settings_ts') || '0');
+    const isFreshCache = Boolean(cachedSettings && Date.now() - cachedTs < 120000);
+
     if (cachedSettings) {
       try {
         setGlobalSettings(JSON.parse(cachedSettings));
@@ -475,9 +479,10 @@ export default function App() {
       } catch (_) {}
     }
 
-    const unsubscribeSettings = onSnapshot(
-      settingsRef,
-      async (docSnap) => {
+    const fetchSettings = async () => {
+      if (isFreshCache) return;
+      try {
+        const docSnap = await getDoc(settingsRef);
         if (docSnap.exists()) {
           const data = docSnap.data() as GlobalSettings;
           const settings = {
@@ -496,6 +501,7 @@ export default function App() {
           setGlobalSettings(settings);
           try {
             localStorage.setItem('global_settings', JSON.stringify(settings));
+            localStorage.setItem('global_settings_ts', String(Date.now()));
           } catch (_) {}
           initializationRef.current.settings = true;
         } else if (!initializationRef.current.settings) {
@@ -512,19 +518,23 @@ export default function App() {
             isTelegramNotifyActive: false,
             isWhatsappNotifyActive: false
           };
+          await setDoc(settingsRef, initialSettings);
+          setGlobalSettings(initialSettings);
           try {
-            await setDoc(settingsRef, initialSettings);
-            setGlobalSettings(initialSettings);
             localStorage.setItem('global_settings', JSON.stringify(initialSettings));
-          } catch (initError) {
-            console.error('Error initializing settings:', initError);
-          }
+            localStorage.setItem('global_settings_ts', String(Date.now()));
+          } catch (_) {}
         }
-      },
-      (error) => {
-        console.error('Error subscribing to settings:', error);
+      } catch (error: any) {
+        const msg = String(error?.message || '').toLowerCase();
+        if (error?.code === 'resource-exhausted' || msg.includes('quota')) {
+          console.warn('Settings fetch quota notice (using cached settings):', error?.message || error);
+        } else {
+          console.warn('Settings fetch notice:', error?.message || error);
+        }
       }
-    );
+    };
+    fetchSettings();
 
     // 2. Auth State Listener (Real Firebase Auth)
     const unsubscribeAuth = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -619,7 +629,6 @@ export default function App() {
     });
 
     return () => {
-      unsubscribeSettings();
       unsubscribeAuth();
     };
   }, []);
