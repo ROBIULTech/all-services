@@ -192,58 +192,113 @@ interface NidCardPreviewProps {
   onDownloadComplete?: () => void;
 }
 
-const BangladeshEmblemSvg: React.FC<{ opacity?: number; size?: number; watermark?: boolean }> = ({
-  opacity = 1,
-  size = 34,
-  watermark = false
-}) => (
+const BangladeshGovtSealSvg: React.FC<{ size?: number }> = ({ size = 36 }) => (
   <svg
     width={size}
     height={size}
     viewBox="0 0 100 100"
+    style={{ display: 'block', flexShrink: 0 }}
+  >
+    <circle cx="50" cy="50" r="47" fill="#ffffff" stroke="#15803d" strokeWidth="2.5" />
+    <circle cx="50" cy="50" r="42" fill="#ffffff" stroke="#15803d" strokeWidth="1" />
+    <circle
+      cx="50"
+      cy="50"
+      r="35"
+      fill="none"
+      stroke="#15803d"
+      strokeWidth="3.2"
+      strokeDasharray="2.2 2.4"
+      opacity="0.72"
+    />
+    <circle cx="15" cy="54" r="2.2" fill="#15803d" />
+    <circle cx="85" cy="54" r="2.2" fill="#15803d" />
+    <circle cx="50" cy="50" r="25" fill="#dc2626" stroke="#eab308" strokeWidth="1.8" />
+    <path
+      d="M47 31 L52.5 32 L54.5 37.5 L59.5 40.5 L57.5 47 L60.5 53.5 L56.5 60.5 L53.5 68 L49 67 L46.5 58.5 L41.5 56 L39.5 48 L43 41.5 L41.5 35.5 Z"
+      fill="#facc15"
+    />
+  </svg>
+);
+
+const ShaplaWatermarkSvg: React.FC<{ opacity?: number; size?: number }> = ({
+  opacity = 0.42,
+  size = 138
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 140 140"
+    fill="none"
     style={{ opacity, display: 'block', flexShrink: 0 }}
   >
-    <circle
-      cx="50"
-      cy="50"
-      r="47"
-      fill={watermark ? '#fefce8' : '#ffffff'}
-      stroke={watermark ? '#b5b85c' : '#15803d'}
-      strokeWidth={watermark ? '3' : '5.5'}
-    />
-    <circle
-      cx="50"
-      cy="50"
-      r="41"
-      fill="none"
-      stroke={watermark ? '#a3b85b' : '#eab308'}
-      strokeWidth={watermark ? '2.5' : '2'}
-      strokeDasharray={watermark ? '4 2.5' : 'none'}
-    />
-    <circle cx="50" cy="50" r="32" fill={watermark ? '#e0ca6e' : '#dc2626'} />
+    {/* Outer circular golden-green ring */}
+    <circle cx="70" cy="70" r="65" fill="#fefce8" fillOpacity="0.45" stroke="#c9be60" strokeWidth="2.2" />
+    <circle cx="70" cy="70" r="59" stroke="#d4cb79" strokeWidth="1" />
+
+    {/* Four 5-pointed stars (2 left, 2 right near top) */}
+    <polygon points="44,24 45.8,28.5 50.6,28.8 46.8,31.8 48,36.5 44,33.8 40,36.5 41.2,31.8 37.4,28.8 42.2,28.5" fill="#c9be60" />
+    <polygon points="33,35 34.5,38.8 38.6,39.1 35.4,41.6 36.4,45.6 33,43.3 29.6,45.6 30.6,41.6 27.4,39.1 31.5,38.8" fill="#c9be60" />
+    <polygon points="96,24 97.8,28.5 102.6,28.8 98.8,31.8 100,36.5 96,33.8 92,36.5 93.2,31.8 89.4,28.8 94.2,28.5" fill="#c9be60" />
+    <polygon points="107,35 108.5,38.8 112.6,39.1 109.4,41.6 110.4,45.6 107,43.3 103.6,45.6 104.6,41.6 101.4,39.1 105.5,38.8" fill="#c9be60" />
+
+    {/* Top 3-leaf jute/tea crown */}
+    <path d="M70 15 C66 23, 66 32, 70 39 C74 32, 74 23, 70 15 Z" fill="#b8ba5c" />
+    <path d="M70 39 C62 34, 56 26, 56 20 C62 23, 67 30, 70 39 Z" fill="#c9be60" />
+    <path d="M70 39 C78 34, 84 26, 84 20 C78 23, 73 30, 70 39 Z" fill="#c9be60" />
+
+    {/* Left & Right Curved Rice Sheaves */}
     <path
-      d="M47 26 L53 27 L55 34 L62 38 L59 46 L63 54 L58 63 L54 72 L49 71 L46 61 L40 58 L38 48 L42 40 L40 32 Z"
-      fill={watermark ? '#fef9c3' : '#facc15'}
+      d="M50 108 C30 98, 22 72, 29 48 C34 56, 36 72, 42 86 C36 70, 34 55, 36 44"
+      stroke="#b8ba5c"
+      strokeWidth="3.2"
+      strokeLinecap="round"
     />
-    <circle cx="29" cy="30" r="2.2" fill={watermark ? '#a3b85b' : '#facc15'} />
-    <circle cx="71" cy="30" r="2.2" fill={watermark ? '#a3b85b' : '#facc15'} />
-    <circle cx="29" cy="70" r="2.2" fill={watermark ? '#a3b85b' : '#facc15'} />
-    <circle cx="71" cy="70" r="2.2" fill={watermark ? '#a3b85b' : '#facc15'} />
+    <path
+      d="M90 108 C110 98, 118 72, 111 48 C106 56, 104 72, 98 86 C104 70, 106 55, 104 44"
+      stroke="#b8ba5c"
+      strokeWidth="3.2"
+      strokeLinecap="round"
+    />
+    {/* Rice grain ticks along sheaves */}
+    <g fill="#c9be60">
+      <ellipse cx="26" cy="64" rx="4" ry="2" transform="rotate(-25 26 64)" />
+      <ellipse cx="26" cy="75" rx="4" ry="2" transform="rotate(-15 26 75)" />
+      <ellipse cx="29" cy="86" rx="4" ry="2" transform="rotate(-5 29 86)" />
+      <ellipse cx="36" cy="96" rx="4" ry="2" transform="rotate(15 36 96)" />
+      <ellipse cx="114" cy="64" rx="4" ry="2" transform="rotate(25 114 64)" />
+      <ellipse cx="114" cy="75" rx="4" ry="2" transform="rotate(15 114 75)" />
+      <ellipse cx="111" cy="86" rx="4" ry="2" transform="rotate(5 111 86)" />
+      <ellipse cx="104" cy="96" rx="4" ry="2" transform="rotate(-15 104 96)" />
+    </g>
+
+    {/* Center Shapla (Water Lily) */}
+    <path d="M70 43 C63 57, 63 75, 70 86 C77 75, 77 57, 70 43 Z" fill="#c4bc54" />
+    <path d="M68 85 C56 76, 51 60, 56 49 C62 56, 66 71, 68 85 Z" fill="#d4cb79" />
+    <path d="M72 85 C84 76, 89 60, 84 49 C78 56, 74 71, 72 85 Z" fill="#d4cb79" />
+    <path d="M66 86 C50 82, 42 70, 44 60 C52 65, 60 75, 66 86 Z" fill="#ded68c" />
+    <path d="M74 86 C90 82, 98 70, 96 60 C88 65, 80 75, 74 86 Z" fill="#ded68c" />
+
+    {/* Water waves below Shapla */}
+    <path d="M42 93 Q51 89 60 93 T78 93 T98 93" stroke="#b8ba5c" strokeWidth="2.4" strokeLinecap="round" />
+    <path d="M46 100 Q54 96 62 100 T78 100 T94 100" stroke="#b8ba5c" strokeWidth="2.4" strokeLinecap="round" />
+    <path d="M51 107 Q58 103 65 107 T79 107 T89 107" stroke="#b8ba5c" strokeWidth="2.2" strokeLinecap="round" />
+    <path d="M58 114 Q64 111 70 114 T82 114" stroke="#b8ba5c" strokeWidth="2" strokeLinecap="round" />
   </svg>
 );
 
 const AuthoritySignatureSvg: React.FC = () => (
   <svg
-    width="44"
-    height="20"
-    viewBox="0 0 80 38"
+    width="52"
+    height="24"
+    viewBox="0 0 90 42"
     fill="none"
-    style={{ display: 'block', marginLeft: '36px', marginBottom: '1px' }}
+    style={{ display: 'block', marginLeft: '44px', marginBottom: '1px' }}
   >
     <path
-      d="M16 30 C21 20, 29 7, 34 7 C37 7, 30 24, 27 32 C26 35, 36 16, 44 12 C48 10, 44 25, 42 29 C41 31, 50 18, 56 15 C59 14, 57 26, 64 21"
+      d="M28 36 L34 20 L35 33 L40 19 L41 31 L46 16 L47 28 L52 14 L53 25 C58 14, 67 4, 71 4 C74 4, 64 12, 46 16"
       stroke="#111827"
-      strokeWidth="1.9"
+      strokeWidth="1.7"
       strokeLinecap="round"
       strokeLinejoin="round"
     />
@@ -357,20 +412,20 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
             flexDirection: 'row',
             alignItems: 'stretch',
             justifyContent: 'center',
-            gap: '12px',
-            width: '704px',
-            minWidth: '704px',
+            gap: '10px',
+            width: '710px',
+            minWidth: '710px',
             boxSizing: 'border-box',
             fontFamily: "'Noto Sans Bengali', 'Hind Siliguri', 'SolaimanLipi', Arial, sans-serif",
-            color: '#111827'
+            color: '#000000'
           }}
         >
           {/* FRONT SIDE CARD */}
           <div
             style={{
-              width: '330px',
-              height: '208px',
-              border: '1px solid #000000',
+              width: '334px',
+              height: '210px',
+              border: '1.5px solid #000000',
               backgroundColor: '#ffffff',
               boxSizing: 'border-box',
               display: 'flex',
@@ -384,22 +439,22 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
-                padding: '5px 10px 4px 10px',
-                borderBottom: '1px solid #000000',
+                gap: '6px',
+                padding: '5px 8px 4px 8px',
+                borderBottom: '1.5px solid #000000',
                 backgroundColor: '#ffffff'
               }}
             >
-              <BangladeshEmblemSvg size={34} />
-              <div style={{ flex: 1, textAlign: 'center', lineHeight: 1.2 }}>
-                <div style={{ fontSize: '12px', fontWeight: 500, color: '#000000' }}>
+              <BangladeshGovtSealSvg size={36} />
+              <div style={{ flex: 1, textAlign: 'center', lineHeight: 1.18 }}>
+                <div style={{ fontSize: '13.5px', fontWeight: 400, color: '#000000' }}>
                   গণপ্রজাতন্ত্রী বাংলাদেশ সরকার
                 </div>
-                <div style={{ fontSize: '8.3px', fontWeight: 500, color: '#007a33', marginTop: '1px' }}>
+                <div style={{ fontSize: '8.7px', fontWeight: 400, color: '#007a00', marginTop: '1px' }}>
                   Government of the People&apos;s Republic of Bangladesh
                 </div>
-                <div style={{ fontSize: '8.3px', fontWeight: 500, marginTop: '1px' }}>
-                  <span style={{ color: '#dc2626', fontWeight: 600 }}>National ID Card</span>
+                <div style={{ fontSize: '8.8px', fontWeight: 400, marginTop: '1px' }}>
+                  <span style={{ color: '#e60000' }}>National ID Card</span>
                   <span style={{ color: '#000000' }}> / জাতীয় পরিচয় পত্র</span>
                 </div>
               </div>
@@ -410,29 +465,29 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
               style={{
                 flex: 1,
                 display: 'flex',
-                padding: '7px 10px',
-                gap: '10px',
+                padding: '6px 9px',
+                gap: '9px',
                 position: 'relative',
                 backgroundColor: '#ffffff'
               }}
             >
-              {/* Subtle Golden-Green Center Watermark */}
+              {/* Authentic Shapla National Emblem Watermark */}
               <div
                 style={{
                   position: 'absolute',
-                  left: '116px',
-                  top: '12px',
+                  left: '114px',
+                  top: '5px',
                   pointerEvents: 'none',
                   zIndex: 0
                 }}
               >
-                <BangladeshEmblemSvg opacity={0.34} size={126} watermark />
+                <ShaplaWatermarkSvg opacity={0.44} size={138} />
               </div>
 
               {/* Photo & Signature Column */}
               <div
                 style={{
-                  width: '70px',
+                  width: '68px',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
@@ -443,7 +498,7 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
               >
                 <div
                   style={{
-                    width: '68px',
+                    width: '66px',
                     height: '82px',
                     backgroundColor: 'transparent',
                     overflow: 'hidden',
@@ -467,7 +522,7 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
 
                 <div
                   style={{
-                    width: '68px',
+                    width: '66px',
                     height: '24px',
                     display: 'flex',
                     alignItems: 'center',
@@ -495,40 +550,41 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                   flex: 1,
                   display: 'flex',
                   flexDirection: 'column',
-                  justifyContent: 'center',
-                  gap: '4px',
+                  justifyContent: 'flex-start',
+                  paddingTop: '2px',
+                  gap: '4.5px',
                   fontSize: '9.8px',
-                  lineHeight: 1.3,
+                  lineHeight: 1.28,
                   zIndex: 1
                 }}
               >
                 <div style={{ display: 'flex', gap: '4px', alignItems: 'baseline' }}>
-                  <span style={{ width: '36px', flexShrink: 0, color: '#000000', fontSize: '9.3px' }}>নাম:</span>
-                  <span style={{ fontWeight: 700, fontSize: '11.8px', color: '#000000' }}>{data.name || '-'}</span>
+                  <span style={{ width: '42px', flexShrink: 0, color: '#000000', fontSize: '9.8px' }}>নাম:</span>
+                  <span style={{ fontWeight: 700, fontSize: '12.5px', color: '#000000' }}>{data.name || '-'}</span>
                 </div>
                 <div style={{ display: 'flex', gap: '4px', alignItems: 'baseline' }}>
-                  <span style={{ width: '36px', flexShrink: 0, color: '#000000', fontSize: '9px' }}>Name:</span>
-                  <span style={{ fontWeight: 400, fontSize: '9.6px', color: '#000000' }}>
+                  <span style={{ width: '42px', flexShrink: 0, color: '#000000', fontSize: '9.3px' }}>Name:</span>
+                  <span style={{ fontWeight: 400, fontSize: '10.8px', color: '#000000', fontFamily: 'Arial, sans-serif' }}>
                     {data.nameEn || '-'}
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: '4px', alignItems: 'baseline' }}>
-                  <span style={{ width: '36px', flexShrink: 0, color: '#000000', fontSize: '9.3px' }}>পিতা:</span>
-                  <span style={{ color: '#000000', fontSize: '9.6px' }}>{data.father || '-'}</span>
+                  <span style={{ width: '42px', flexShrink: 0, color: '#000000', fontSize: '9.5px' }}>পিতা:</span>
+                  <span style={{ color: '#000000', fontSize: '9.8px' }}>{data.father || '-'}</span>
                 </div>
                 <div style={{ display: 'flex', gap: '4px', alignItems: 'baseline' }}>
-                  <span style={{ width: '36px', flexShrink: 0, color: '#000000', fontSize: '9.3px' }}>মাতা:</span>
-                  <span style={{ color: '#000000', fontSize: '9.6px' }}>{data.mother || '-'}</span>
+                  <span style={{ width: '42px', flexShrink: 0, color: '#000000', fontSize: '9.5px' }}>মাতা:</span>
+                  <span style={{ color: '#000000', fontSize: '9.8px' }}>{data.mother || '-'}</span>
                 </div>
                 <div style={{ display: 'flex', gap: '4px', alignItems: 'baseline', marginTop: '1px' }}>
-                  <span style={{ color: '#000000', fontSize: '9px' }}>Date of Birth:</span>
-                  <span style={{ fontWeight: 500, color: '#dc2626', fontSize: '9.5px' }}>
+                  <span style={{ color: '#000000', fontSize: '9.3px', fontFamily: 'Arial, sans-serif' }}>Date of Birth:</span>
+                  <span style={{ fontWeight: 400, color: '#e60000', fontSize: '9.6px', fontFamily: 'Arial, sans-serif' }}>
                     {formattedDob || '-'}
                   </span>
                 </div>
                 <div style={{ display: 'flex', gap: '4px', alignItems: 'baseline' }}>
-                  <span style={{ color: '#000000', fontSize: '9px' }}>ID NO:</span>
-                  <span style={{ fontWeight: 700, color: '#dc2626', fontSize: '10.6px', letterSpacing: '0.2px' }}>
+                  <span style={{ color: '#000000', fontSize: '9.3px', fontFamily: 'Arial, sans-serif' }}>ID NO:</span>
+                  <span style={{ fontWeight: 700, color: '#e60000', fontSize: '10.6px', fontFamily: 'Arial, sans-serif', letterSpacing: '0.2px' }}>
                     {data.nationalId || '-'}
                   </span>
                 </div>
@@ -539,9 +595,9 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
           {/* BACK SIDE CARD */}
           <div
             style={{
-              width: '330px',
-              height: '208px',
-              border: '1px solid #000000',
+              width: '334px',
+              height: '210px',
+              border: '1.5px solid #000000',
               backgroundColor: '#ffffff',
               boxSizing: 'border-box',
               display: 'flex',
@@ -554,10 +610,10 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
             <div
               style={{
                 padding: '5px 8px',
-                borderBottom: '1px solid #000000',
-                fontSize: '8px',
+                borderBottom: '1.5px solid #000000',
+                fontSize: '8.2px',
                 lineHeight: 1.32,
-                color: '#111827'
+                color: '#000000'
               }}
             >
               এই কার্ডটি গণপ্রজাতন্ত্রী বাংলাদেশ সরকারের সম্পত্তি। কার্ডটি ব্যবহারকারী ব্যতীত অন্য কোথাও পাওয়া গেলে নিকটস্থ পোস্ট অফিসে জমা দেবার জন্য অনুরোধ করা হলো।
@@ -568,77 +624,76 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
               style={{
                 padding: '4px 8px',
                 flex: 1,
-                fontSize: '8.3px',
-                lineHeight: 1.34,
-                color: '#111827',
+                fontSize: '8.4px',
+                lineHeight: 1.35,
+                color: '#000000',
                 overflow: 'hidden'
               }}
             >
-              <span style={{ fontWeight: 600 }}>ঠিকানা:</span> {data.nidAddressLine || '-'}
+              <span>ঠিকানা:</span> {data.nidAddressLine || '-'}
             </div>
 
-            {/* Blood Group, Birth Place & Print Version */}
+            {/* Blood Group, Birth Place & Print Version (No top line, crisp bottom line matching original NID) */}
             <div
               style={{
-                padding: '2px 0 2px 8px',
-                borderTop: '1px solid #000000',
-                borderBottom: '1px solid #000000',
+                padding: '0 0 0 8px',
+                borderBottom: '1.5px solid #000000',
                 display: 'flex',
-                alignItems: 'center',
+                alignItems: 'flex-end',
                 justifyContent: 'space-between',
                 gap: '6px',
                 fontSize: '8px',
-                color: '#111827'
+                color: '#000000'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingBottom: '2px', flexWrap: 'wrap' }}>
                 <span>
                   রক্তের গ্রুপ/Blood Group:{' '}
                   <strong style={{ color: '#dc2626' }}>{data.bloodGroup || ''}</strong>
                 </span>
                 <span>
-                  জন্মস্থান: <strong>{data.birthPlace || '-'}</strong>
+                  জন্মস্থান: <span>{data.birthPlace || '-'}</span>
                 </span>
               </div>
-              <span
+              <div
                 style={{
                   backgroundColor: '#000000',
                   color: '#ffffff',
-                  padding: '1px 6px',
-                  fontSize: '7.5px',
-                  fontWeight: 600,
-                  lineHeight: 1.3,
+                  padding: '2px 5px 3px 5px',
+                  fontSize: '7.6px',
+                  fontWeight: 500,
+                  lineHeight: 1.1,
                   flexShrink: 0
                 }}
               >
                 মূদ্রণ: ০১
-              </span>
+              </div>
             </div>
 
             {/* Authority Signature & Issue Date */}
             <div
               style={{
-                padding: '2px 8px 1px 8px',
+                padding: '2px 8px 2px 8px',
                 display: 'flex',
                 alignItems: 'flex-end',
                 justifyContent: 'space-between',
-                fontSize: '8.2px',
-                color: '#111827'
+                fontSize: '8.8px',
+                color: '#000000'
               }}
             >
               <div>
                 <AuthoritySignatureSvg />
-                <div style={{ fontWeight: 600 }}>প্রদানকারী কর্তৃপক্ষের স্বাক্ষর</div>
+                <div style={{ fontWeight: 400 }}>প্রদানকারী কর্তৃপক্ষের স্বাক্ষর</div>
               </div>
-              <div style={{ fontSize: '8.2px' }}>
-                প্রদানের তারিখ: <span style={{ fontWeight: 500 }}>{issueDateBn}</span>
+              <div style={{ fontSize: '8.6px', paddingBottom: '1px' }}>
+                প্রদানের তারিখ: <span>{issueDateBn}</span>
               </div>
             </div>
 
             {/* PDF417 Barcode */}
             <div
               style={{
-                padding: '2px 8px 5px 8px',
+                padding: '3px 8px 6px 8px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -649,8 +704,8 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                 ref={barcodeCanvasRef}
                 style={{
                   width: '100%',
-                  maxWidth: '306px',
-                  height: '32px',
+                  maxWidth: '314px',
+                  height: '33px',
                   display: 'block'
                 }}
               />
