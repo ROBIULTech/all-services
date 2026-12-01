@@ -649,7 +649,7 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                 height: '74px',
                 boxSizing: 'border-box',
                 borderBottom: '1.4px solid #000000',
-                padding: '4px 0 3px 8px',
+                padding: '4px 0 0 8px',
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
@@ -673,17 +673,17 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
               <div
                 style={{
                   display: 'flex',
-                  alignItems: 'center',
+                  alignItems: 'flex-end',
                   justifyContent: 'space-between',
                   paddingRight: '0px',
-                  marginBottom: '2px',
+                  marginBottom: '0px',
                   gap: '6px',
                   fontSize: '8.4px',
                   color: '#000000',
                   fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif"
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'nowrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'nowrap', paddingBottom: '2px' }}>
                   <span>
                     রক্তের গ্রুপ/
                     <span style={{ fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '7.8px' }}>Blood Group:</span>{' '}
@@ -693,25 +693,16 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                     জন্মস্থান: <span>{data.birthPlace || '-'}</span>
                   </span>
                 </div>
-                <div
+                <img
+                  src="/nid-assets/nid-mudron-badge.png"
+                  alt="মুদ্রণ: ০১"
                   style={{
-                    backgroundColor: '#000000',
-                    color: '#ffffff',
-                    height: '14px',
-                    padding: '0 6px',
-                    fontSize: '7.8px',
-                    fontWeight: 400,
-                    lineHeight: '14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                    boxSizing: 'border-box',
-                    fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif"
+                    height: '13px',
+                    width: 'auto',
+                    display: 'block',
+                    flexShrink: 0
                   }}
-                >
-                  মূদ্রণ: ০১
-                </div>
+                />
               </div>
             </div>
 
