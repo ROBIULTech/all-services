@@ -655,6 +655,11 @@ export async function getApp() {
         }
       }
 
+      if (!resolvedPdfUrl && payload && typeof payload === "object") {
+        const jsonStr = JSON.stringify(payload, null, 2);
+        resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
+      }
+
       return res.json({
         success: true,
         data: {

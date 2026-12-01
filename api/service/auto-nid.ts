@@ -204,6 +204,11 @@ export default async function handler(req: IncomingMessage & { method?: string; 
       }
     }
 
+    if (!resolvedPdfUrl && payload && typeof payload === "object") {
+      const jsonStr = JSON.stringify(payload, null, 2);
+      resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
+    }
+
     return sendJson(res, 200, {
       success: true,
       data: {
