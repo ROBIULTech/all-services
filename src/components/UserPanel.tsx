@@ -624,7 +624,7 @@ Mobile-
         newOrder.adminNote = 'Auto-delivered via API';
       }
 
-      await addDoc(collection(db, 'orders'), newOrder);
+      const docRef = await addDoc(collection(db, 'orders'), newOrder);
       
       // API Reselling Forwarding
       if (globalSettings?.isApiResellingActive && globalSettings?.providerApiUrl && globalSettings?.providerApiKey) {
@@ -657,8 +657,8 @@ Mobile-
       }
       
       setShowSuccess(true);
-      onOrderPlaced(newOrder);
-      return true;
+      onOrderPlaced({ ...newOrder, id: docRef.id });
+      return docRef.id;
     } catch (error) {
       console.error('Error placing premium order:', error);
       alert('Failed to place order. Please try again.');
@@ -3197,13 +3197,13 @@ Mobile-
                                         setSuccessLink(pdfUrl);
                                       }
                                       const orderText = `NID: ${autoNidNumber}\nDOB: ${autoNidDob}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`;
-                                      await handlePlacePremiumOrder(
+                                      const createdOrderId = await handlePlacePremiumOrder(
                                         104,
                                         orderText,
                                         pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : { status: 'completed' }
                                       );
                                       const parsedNid = extractNidDataFromOrder({
-                                        id: 'new',
+                                        id: typeof createdOrderId === 'string' ? createdOrderId : 'new',
                                         uid: userProfile.uid,
                                         userEmail: userProfile.email,
                                         serviceId: 104,
@@ -3217,7 +3217,7 @@ Mobile-
                                       if (parsedNid) {
                                         setPreviewModal({
                                           order: {
-                                            id: `nid_${autoNidNumber}`,
+                                            id: typeof createdOrderId === 'string' ? createdOrderId : `nid_${autoNidNumber}`,
                                             uid: userProfile.uid,
                                             userEmail: userProfile.email,
                                             serviceId: 104,
@@ -5451,7 +5451,11 @@ Mobile-
                             if (firstBrace !== -1 && lastBrace > firstBrace) {
                               try {
                                 const parsed = JSON.parse(updatedData.slice(firstBrace, lastBrace + 1));
-                                if (parsed.result) parsed.result.nidAddressLine = updatedAddress;
+                                if (parsed.result) {
+                                  parsed.result.nidAddressLine = updatedAddress;
+                                } else {
+                                  parsed.nidAddressLine = updatedAddress;
+                                }
                                 if (parsed.pdfUrl && parsed.pdfUrl.startsWith('data:application/json')) {
                                   parsed.pdfUrl = resultFilePayload;
                                 }
@@ -5460,16 +5464,36 @@ Mobile-
                             }
                           }
 
-                          await updateDoc(doc(db, 'orders', previewModal.order.id), {
-                            resultFile: resultFilePayload,
-                            data: updatedData
-                          });
+                          let targetOrderId = previewModal.order.id;
+                          if (!targetOrderId || targetOrderId === 'new' || targetOrderId.startsWith('nid_')) {
+                            const nidToMatch = previewModal.nidData.nationalId || targetOrderId.replace(/^nid_/, '');
+                            const matchedOrder = orders.find((o) =>
+                              o.serviceId === 104 &&
+                              o.status === 'completed' &&
+                              ((nidToMatch && o.data?.includes(nidToMatch)) || (previewModal.order.data && o.data === previewModal.order.data))
+                            );
+                            if (matchedOrder?.id) {
+                              targetOrderId = matchedOrder.id;
+                            }
+                          }
+
+                          if (targetOrderId && targetOrderId !== 'new' && !targetOrderId.startsWith('nid_')) {
+                            await setDoc(
+                              doc(db, 'orders', targetOrderId),
+                              {
+                                resultFile: resultFilePayload,
+                                data: updatedData
+                              },
+                              { merge: true }
+                            );
+                          }
 
                           setPreviewModal({
                             ...previewModal,
                             nidData: updatedNidData,
                             order: {
                               ...previewModal.order,
+                              id: targetOrderId,
                               resultFile: resultFilePayload,
                               data: updatedData
                             }
