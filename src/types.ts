@@ -112,6 +112,7 @@ export interface GlobalSettings {
   autoSignApiKey?: string;
   isInfoVerifyApiActive?: boolean;
   infoVerifyApiKey?: string;
+  infoVerifyApiUrl?: string;
   isServerCopyApiActive?: boolean;
   serverCopyApiKey?: string;
   serverCopyApiUrl?: string;

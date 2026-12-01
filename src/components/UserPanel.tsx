@@ -259,8 +259,9 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
 
   // Premium Services State
   const [autoSignNid, setAutoSignNid] = useState('');
-  const [infoCategory, setInfoCategory] = useState('NID/PIN');
+  const [infoCategory, setInfoCategory] = useState('Biometric Checker');
   const [infoNumber, setInfoNumber] = useState('');
+  const [infoPhone, setInfoPhone] = useState('');
   const [serverCopyNid, setServerCopyNid] = useState('');
   const [photoNid, setPhotoNid] = useState('');
   const [photoDob, setPhotoDob] = useState('');
@@ -924,18 +925,22 @@ Mobile-
       } else if (selectedProduct.id === 102 && globalSettings?.isInfoVerifyApiActive) {
         try {
           const response = await axios.post('/api/service/info-verify', {
-            category: selectedOptions.length > 0 ? selectedOptions.map(o => o.name).join(', ') : 'NID',
-            number: orderData,
-            apiKey: globalSettings.infoVerifyApiKey,
+            category: selectedOptions.length > 0 ? selectedOptions.map(o => o.name).join(', ') : 'Biometric Checker',
+            number: orderData.trim(),
+            phone: orderData.trim(),
+            apiKey: (globalSettings.infoVerifyApiKey || '').trim(),
+            apiUrl: (globalSettings.infoVerifyApiUrl || '').trim(),
             isTokenBased: globalSettings.isInfoVerifyTokenBased,
-            tokenUrl: globalSettings.infoVerifyTokenUrl
+            tokenUrl: (globalSettings.infoVerifyTokenUrl || '').trim()
           });
           if (response.data.success) {
-            // For info verify, we might want to show the details in a specific way
-            apiSuccessLink = "Verification Successful: " + JSON.stringify(response.data.data.details);
+            const pdfOrDocUrl = response.data.data?.pdfUrl || response.data.data?.documentUrl;
+            apiSuccessLink = pdfOrDocUrl
+              ? `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(pdfOrDocUrl)}`
+              : "Verification Successful: " + JSON.stringify(response.data.data?.details);
             setSuccessLink(apiSuccessLink);
           }
-        } catch (e) { console.error("Info Verify API failed", e); }
+        } catch (e) { console.error("Info Verify / Biometric API failed", e); }
       } else if (selectedProduct.id === 103 && globalSettings?.isServerCopyApiActive) {
         try {
           const lines = orderData.split('\n');
@@ -2531,9 +2536,9 @@ Mobile-
                     <div className="p-6 border-b border-slate-200">
                       <h3 className="text-xl font-bold text-emerald-600 flex items-center gap-2 border-b-2 border-emerald-500 pb-2 w-fit">
                         <Search className="w-6 h-6" />
-                        তথ্য যাচাই
+                        তথ্য যাচাই / Biometric Checker
                       </h3>
-                      <p className="text-sm text-slate-500 mt-3">এনআইডি, জন্ম নিবন্ধন বা মোবাইল নম্বরের তথ্য যাচাই</p>
+                      <p className="text-sm text-slate-500 mt-3">বায়োমেট্রিক চেকার, এনআইডি, জন্ম নিবন্ধন বা মোবাইল নম্বরের তথ্য যাচাই</p>
                     </div>
                     <div className="p-6 space-y-6">
                       {(() => {
@@ -2645,7 +2650,7 @@ Mobile-
                               </div>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div className="space-y-4">
                               <div className="space-y-2">
                                 <label className="block text-sm font-bold text-slate-700">ক্যাটাগরি</label>
                                 <select 
@@ -2657,6 +2662,7 @@ Mobile-
                                     <option key={opt.name} value={opt.name}>{opt.name}</option>
                                   )) || (
                                     <>
+                                      <option>Biometric Checker</option>
                                       <option>NID/PIN</option>
                                       <option>Birth (BRN)</option>
                                       <option>Mobile Number</option>
@@ -2665,20 +2671,39 @@ Mobile-
             )}
                                 </select>
                               </div>
+
                               <div className="space-y-2">
-                                <label className="block text-sm font-bold text-slate-700">নম্বর ইনপুট দিন</label>
+                                <label className="block text-sm font-bold text-slate-700">
+                                  Phone Number (phone) <span className="text-red-500">*</span>
+                                </label>
                                 <input 
-                                  type="text" 
-                                  value={infoNumber || ''}
-                                  onChange={(e) => setInfoNumber(e.target.value)}
-                                  placeholder="নম্বর লিখুন..."
-                                  className="w-full border border-slate-300 rounded-lg px-4 py-3 text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all"
+                                  type="tel" 
+                                  value={infoPhone || ''}
+                                  onChange={(e) => setInfoPhone(e.target.value)}
+                                  placeholder="01XXXXXXXXX"
+                                  className="w-full border border-slate-300 rounded-lg px-4 py-3 text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all font-mono"
                                 />
                               </div>
+
+                              {infoCategory !== 'Biometric Checker' && infoCategory !== 'Mobile Number' && (
+                                <div className="space-y-2">
+                                  <label className="block text-sm font-bold text-slate-700">নম্বর / তথ্য ইনপুট দিন <span className="text-red-500">*</span></label>
+                                  <input 
+                                    type="text" 
+                                    value={infoNumber || ''}
+                                    onChange={(e) => setInfoNumber(e.target.value)}
+                                    placeholder="NID / BRN / Form নম্বর লিখুন..."
+                                    className="w-full border border-slate-300 rounded-lg px-4 py-3 text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all"
+                                  />
+                                </div>
+                              )}
                             </div>
 
                             <button 
                               onClick={async () => {
+                                const isPhoneOnly = infoCategory === 'Biometric Checker' || infoCategory === 'Mobile Number';
+                                const trimmedPhone = infoPhone.trim();
+                                const trimmedNumber = isPhoneOnly ? trimmedPhone : (infoNumber.trim() || trimmedPhone);
                                 if (globalSettings?.isInfoVerifyApiActive) {
                                   // API Mode
                                   setIsPlacingOrder(true);
@@ -2696,35 +2721,66 @@ Mobile-
                                       headers: { 'Content-Type': 'application/json' },
                                       body: JSON.stringify({ 
                                         category: infoCategory,
-                                        number: infoNumber,
-                                        apiKey: globalSettings.infoVerifyApiKey || 'mock-key' 
+                                        number: trimmedNumber,
+                                        phone: trimmedPhone,
+                                        apiKey: (globalSettings.infoVerifyApiKey || '').trim(),
+                                        apiUrl: (globalSettings.infoVerifyApiUrl || '').trim(),
+                                        isTokenBased: globalSettings.isInfoVerifyTokenBased,
+                                        tokenUrl: (globalSettings.infoVerifyTokenUrl || '').trim()
                                       })
                                     });
                                     
-                                    const result = await response.json();
-                                    if (result.success) {
-                                      await handlePlacePremiumOrder(102, `Category: ${infoCategory}\nNumber: ${infoNumber}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`);
-                                      setInfoNumber('');
-                                      alert('Information verified successfully via API!');
-                                    } else {
-                                      alert(`API Error: ${result.error}`);
+                                    const rawResponseText = await response.text();
+                                    let result: any = null;
+                                    try {
+                                      result = JSON.parse(rawResponseText);
+                                    } catch {
+                                      alert(`API Error (${response.status}): সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।`);
+                                      return;
                                     }
-                                  } catch (error) {
-                                    alert('Failed to connect to API');
+                                    if (result.success) {
+                                      const pdfUrl = result.data?.pdfUrl || result.data?.documentUrl || (result.data?.details ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.details, null, 2))}` : '');
+                                      if (pdfUrl) {
+                                        setSuccessLink(pdfUrl);
+                                      }
+                                      const detailsStr = typeof result.data?.details === 'string'
+                                        ? result.data.details
+                                        : JSON.stringify(result.data?.details || result.data, null, 2);
+                                      await handlePlacePremiumOrder(
+                                        102,
+                                        `Category: ${infoCategory}\nPhone: ${trimmedPhone}\n${!isPhoneOnly && infoNumber.trim() ? `Number: ${infoNumber.trim()}\n` : ''}\nAPI Result:\n${detailsStr}`,
+                                        pdfUrl
+                                          ? { resultFile: pdfUrl, status: 'completed' }
+                                          : { status: 'completed' }
+                                      );
+                                      setInfoPhone('');
+                                      setInfoNumber('');
+                                      alert('Information & Biometric verified successfully via API!');
+                                    } else {
+                                      alert(`API Error: ${result.error || 'Unknown error'}`);
+                                    }
+                                  } catch (error: any) {
+                                    alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
                                   } finally {
                                     setIsPlacingOrder(false);
                                   }
                                 } else {
                                   // Manual Mode
-                                  const success = await handlePlacePremiumOrder(102, `Category: ${infoCategory}\nNumber: ${infoNumber}`);
-                                  if (success) setInfoNumber('');
+                                  const manualData = isPhoneOnly
+                                    ? `Category: ${infoCategory}\nPhone: ${trimmedPhone}`
+                                    : `Category: ${infoCategory}\nNumber: ${infoNumber.trim()}${trimmedPhone ? `\nPhone: ${trimmedPhone}` : ''}`;
+                                  const success = await handlePlacePremiumOrder(102, manualData);
+                                  if (success) {
+                                    setInfoPhone('');
+                                    setInfoNumber('');
+                                  }
                                 }
                               }}
-                              disabled={!infoNumber || isPlacingOrder || !(products.find(p => p.id === 102)?.isActive ?? true) || globalSettings?.isInfoVerifyMaintenance}
+                              disabled={!(infoCategory === 'Biometric Checker' || infoCategory === 'Mobile Number' ? infoPhone.trim() : infoNumber.trim()) || isPlacingOrder || !(products.find(p => p.id === 102)?.isActive ?? true) || globalSettings?.isInfoVerifyMaintenance}
                               className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50 shadow-sm"
                             >
                               <Search className="w-5 h-5" />
-                              তথ্য যাচাই করুন (৳{(products.find(p => p.id === 102)?.options?.find((opt: any) => opt.name === infoCategory)?.price || products.find(p => p.id === 102)?.price || 0).toFixed(2)})
+                              তথ্য / বায়োমেট্রিক যাচাই করুন (৳{calculatePrice(products.find(p => p.id === 102)?.options?.find((opt: any) => opt.name === infoCategory)?.price || products.find(p => p.id === 102)?.price || 0, products.find(p => p.id === 102)).toFixed(2)})
                             </button>
                           </>
                         );

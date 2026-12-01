@@ -22,7 +22,7 @@ export const MessageModal: React.FC<MessageModalProps> = ({ user, globalSettings
 
   const services = [
     { name: 'Auto Sign', active: globalSettings.isAutoSignApiActive },
-    { name: 'Info Verify', active: globalSettings.isInfoVerifyApiActive },
+    { name: 'Info / Biometric', active: globalSettings.isInfoVerifyApiActive },
     { name: 'Server Copy', active: globalSettings.isServerCopyApiActive },
     { name: 'Auto NID', active: globalSettings.isAutoNidApiActive },
     { name: 'Smart Voter', active: globalSettings.isSmartVoterApiActive },

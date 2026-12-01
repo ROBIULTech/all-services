@@ -934,32 +934,243 @@ export async function getApp() {
     });
   });
 
-  // Info Verification API
+  // Info Verification & Biometric Checker API
   app.post("/api/service/info-verify", async (req, res) => {
-    const { category, number, apiKey, isTokenBased, tokenUrl } = req.body;
-    if (!number) return res.status(400).json({ success: false, error: "Number is required" });
-    if (!apiKey) return res.status(401).json({ success: false, error: "API Key is missing" });
-    
-    let finalToken = apiKey;
-    if (isTokenBased && tokenUrl) {
-      const token = await getAccessToken("info-verify", tokenUrl, apiKey);
-      if (token) finalToken = token;
+    const { category, number, phone, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
+    const trimmedPhone = String(phone || "").trim();
+    const trimmedNumber = String(number || trimmedPhone || "").trim();
+    const trimmedCategory = String(category || "").trim();
+    if (!trimmedNumber && !trimmedPhone) {
+      return res.status(400).json({ success: false, error: "যাচাইয়ের জন্য ফোন নম্বর বা তথ্য লিখুন।" });
     }
 
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    res.json({
-      success: true,
-      data: {
-        message: "Information verified successfully via API",
-        category: category,
-        number: number,
-        details: {
-          name: "John Doe",
-          status: "Verified",
-          issuedAt: "2023-01-01"
+    let resolvedApiKey = String(apiKey || process.env.INFO_VERIFY_API_KEY || process.env.BIOMETRIC_CHECKER_API_KEY || "").trim();
+    let resolvedApiUrl = String(apiUrl || process.env.INFO_VERIFY_API_URL || process.env.BIOMETRIC_CHECKER_API_URL || "").trim();
+    let resolvedTokenBased = Boolean(isTokenBased);
+    let resolvedTokenUrl = String(tokenUrl || "").trim();
+
+    if (!resolvedApiKey || !resolvedApiUrl) {
+      try {
+        const settingsSnap = await getDoc(doc(db, "settings", "general"));
+        if (settingsSnap.exists()) {
+          const settingsData = settingsSnap.data() as any;
+          if (!resolvedApiKey && settingsData?.infoVerifyApiKey) {
+            resolvedApiKey = String(settingsData.infoVerifyApiKey).trim();
+          }
+          if (!resolvedApiUrl && settingsData?.infoVerifyApiUrl) {
+            resolvedApiUrl = String(settingsData.infoVerifyApiUrl).trim();
+          }
+          if (!isTokenBased && settingsData?.isInfoVerifyTokenBased) {
+            resolvedTokenBased = Boolean(settingsData.isInfoVerifyTokenBased);
+          }
+          if (!resolvedTokenUrl && settingsData?.infoVerifyTokenUrl) {
+            resolvedTokenUrl = String(settingsData.infoVerifyTokenUrl).trim();
+          }
+        }
+      } catch (err) {
+        console.warn("Info Verify / Biometric Firestore settings fallback failed:", err);
+      }
+    }
+
+    if (!resolvedApiUrl) {
+      return res.status(400).json({
+        success: false,
+        error: "Info Verification / Biometric Checker API Endpoint URL সেট করা নেই। Admin Panel থেকে Endpoint URL দিয়ে সেভ করুন।"
+      });
+    }
+
+    let targetUrl: URL;
+    try {
+      targetUrl = new URL(resolvedApiUrl);
+    } catch {
+      return res.status(400).json({ success: false, error: "Invalid Info Verification / Biometric Checker API Endpoint URL" });
+    }
+
+    let finalToken = resolvedApiKey;
+    if (!finalToken && !targetUrl.searchParams.has("key")) {
+      return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
+    }
+
+    if (resolvedTokenBased && resolvedTokenUrl && finalToken) {
+      const token = await getAccessToken("info-verify", resolvedTokenUrl, finalToken);
+      if (token) finalToken = token;
+      else return res.status(401).json({ success: false, error: "Failed to obtain access token" });
+    }
+
+    if (!resolvedTokenBased && !targetUrl.searchParams.has("key") && finalToken) {
+      targetUrl.searchParams.set("key", finalToken);
+    }
+    const isBiometricOrPhone =
+      trimmedCategory.toLowerCase().includes("biometric") ||
+      trimmedCategory.toLowerCase().includes("mobile") ||
+      Boolean(trimmedPhone);
+    const effectivePhone = trimmedPhone || (isBiometricOrPhone ? trimmedNumber : "");
+    if (effectivePhone && !targetUrl.searchParams.has("phone")) {
+      targetUrl.searchParams.set("phone", effectivePhone);
+    }
+    if (trimmedNumber && !targetUrl.searchParams.has("number")) {
+      targetUrl.searchParams.set("number", trimmedNumber);
+    }
+    if (trimmedCategory && !targetUrl.searchParams.has("category")) {
+      targetUrl.searchParams.set("category", trimmedCategory);
+    }
+
+    try {
+      const reqHeaders: Record<string, string> = { Accept: "application/json, application/pdf" };
+      if (resolvedTokenBased) {
+        reqHeaders["Authorization"] = `Bearer ${finalToken}`;
+      } else if (finalToken) {
+        reqHeaders["X-API-KEY"] = finalToken;
+      }
+
+      let apiRes = await axios.get(targetUrl.toString(), {
+        headers: reqHeaders,
+        responseType: "arraybuffer",
+        timeout: 45000,
+        validateStatus: () => true
+      });
+
+      // If provider validates specific parameter alias (e.g. mobile, phone, msisdn, nid)
+      if (apiRes.status === 422 || apiRes.status === 400) {
+        const errText = Buffer.from(apiRes.data).toString("utf8").toLowerCase();
+        const retryAliases: Array<"mobile" | "phone" | "msisdn" | "nid" | "tin" | "sim"> = ["phone", "mobile", "msisdn", "nid", "sim"];
+        const matchedAlias = retryAliases.find((alias) => errText.includes(alias));
+        if (matchedAlias && !targetUrl.searchParams.has(matchedAlias)) {
+          targetUrl.searchParams.set(matchedAlias, effectivePhone || trimmedNumber);
+          apiRes = await axios.get(targetUrl.toString(), {
+            headers: reqHeaders,
+            responseType: "arraybuffer",
+            timeout: 45000,
+            validateStatus: () => true
+          });
         }
       }
-    });
+
+      if (apiRes.status === 405) {
+        apiRes = await axios.post(
+          resolvedApiUrl,
+          {
+            category: trimmedCategory,
+            phone: effectivePhone || undefined,
+            number: trimmedNumber,
+            mobile: effectivePhone || (/^(\+?88)?01\d{9}$/.test(trimmedNumber) ? trimmedNumber : undefined),
+            nid: /^\d{10,17}$/.test(trimmedNumber) ? trimmedNumber : undefined
+          },
+          {
+            headers: { ...reqHeaders, "Content-Type": "application/json" },
+            responseType: "arraybuffer",
+            timeout: 45000,
+            validateStatus: () => true
+          }
+        );
+      }
+
+      const buffer = Buffer.from(apiRes.data);
+      const contentType = String(apiRes.headers["content-type"] || "").toLowerCase();
+      const isPdfBinary = contentType.includes("application/pdf") || buffer.subarray(0, 5).toString("utf8") === "%PDF-";
+
+      if (isPdfBinary) {
+        let pdfResultUrl = "";
+        if (process.env.VERCEL || buffer.length <= 750 * 1024) {
+          pdfResultUrl = `data:application/pdf;base64,${buffer.toString("base64")}`;
+        } else {
+          const fileName = `infoverify_${Date.now()}.pdf`;
+          fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+          pdfResultUrl = `/uploads/${fileName}`;
+        }
+        return res.json({
+          success: true,
+          data: {
+            message: "তথ্য যাচাই / Biometric ফলাফল সফলভাবে পাওয়া গেছে!",
+            category: trimmedCategory,
+            number: trimmedNumber,
+            pdfUrl: pdfResultUrl,
+            documentUrl: pdfResultUrl,
+            details: { status: "Verified", pdfUrl: pdfResultUrl }
+          }
+        });
+      }
+
+      const rawText = buffer.toString("utf8").trim();
+      let parsedJson: any = null;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        return res.status(apiRes.status >= 400 ? apiRes.status : 502).json({
+          success: false,
+          error: rawText.slice(0, 300) || `Unexpected response (${apiRes.status})`
+        });
+      }
+
+      if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
+          success: false,
+          error: parsedJson?.message || parsedJson?.error || "Info Verification / Biometric Checker API returned an error",
+          details: parsedJson?.errors || undefined
+        });
+      }
+
+      const payload = parsedJson?.data ?? parsedJson;
+      let resolvedPdfUrl: string | null = null;
+      const candidate =
+        (typeof payload === "string" ? payload : null) ||
+        payload?.documentUrl ||
+        payload?.pdfUrl ||
+        payload?.pdf_url ||
+        payload?.download_url ||
+        payload?.downloadUrl ||
+        payload?.url ||
+        payload?.pdf ||
+        payload?.link ||
+        payload?.file ||
+        payload?.file_url ||
+        parsedJson?.documentUrl ||
+        parsedJson?.pdfUrl ||
+        parsedJson?.pdf_url ||
+        parsedJson?.download_url ||
+        parsedJson?.url ||
+        parsedJson?.pdf ||
+        null;
+
+      if (typeof candidate === "string" && candidate.trim()) {
+        const trimmed = candidate.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
+          resolvedPdfUrl = trimmed;
+        } else if (trimmed.startsWith("data:application/pdf;base64,") || trimmed.startsWith("JVBERi0")) {
+          const base64Data = trimmed.replace(/^data:application\/pdf;base64,/, "");
+          if (process.env.VERCEL || base64Data.length <= 900 * 1024) {
+            resolvedPdfUrl = `data:application/pdf;base64,${base64Data}`;
+          } else {
+            const fileName = `infoverify_${Date.now()}.pdf`;
+            fs.writeFileSync(path.join(uploadsDir, fileName), Buffer.from(base64Data, "base64"));
+            resolvedPdfUrl = `/uploads/${fileName}`;
+          }
+        }
+      }
+
+      if (!resolvedPdfUrl && payload && typeof payload === "object") {
+        const jsonStr = JSON.stringify(payload, null, 2);
+        resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
+      }
+
+      return res.json({
+        success: true,
+        data: {
+          message: parsedJson?.message || "তথ্য যাচাই / Biometric ফলাফল সফলভাবে পাওয়া গেছে!",
+          category: trimmedCategory,
+          number: trimmedNumber,
+          details: payload,
+          pdfUrl: resolvedPdfUrl,
+          documentUrl: resolvedPdfUrl
+        }
+      });
+    } catch (error: any) {
+      console.error("Info Verify / Biometric API Error:", error?.message || error);
+      return res.status(502).json({
+        success: false,
+        error: error?.message || "Failed to reach Info Verification / Biometric Checker API provider"
+      });
+    }
   });
 
   // Smart Voter Search API

@@ -923,6 +923,7 @@ https://all-services-roan.vercel.app/`;
   const [showTinCertApiKey, setShowTinCertApiKey] = useState(false);
   const [showNidPassSetApiKey, setShowNidPassSetApiKey] = useState(false);
   const [showServerCopyApiKey, setShowServerCopyApiKey] = useState(false);
+  const [showInfoVerifyApiKey, setShowInfoVerifyApiKey] = useState(false);
   const [premiumSettingsForm, setPremiumSettingsForm] = useState({
     premiumUnlockFee: globalSettings?.premiumUnlockFee || 500,
     isPremiumFeatureActive: globalSettings?.isPremiumFeatureActive ?? true,
@@ -941,6 +942,7 @@ https://all-services-roan.vercel.app/`;
     autoSignApiKey: globalSettings?.autoSignApiKey || '',
     isInfoVerifyApiActive: globalSettings?.isInfoVerifyApiActive ?? false,
     infoVerifyApiKey: globalSettings?.infoVerifyApiKey || '',
+    infoVerifyApiUrl: globalSettings?.infoVerifyApiUrl || '',
     isServerCopyApiActive: globalSettings?.isServerCopyApiActive ?? false,
     serverCopyApiKey: globalSettings?.serverCopyApiKey || '',
     serverCopyApiUrl: globalSettings?.serverCopyApiUrl || '',
@@ -1029,6 +1031,7 @@ https://all-services-roan.vercel.app/`;
         autoSignApiKey: globalSettings.autoSignApiKey || '',
         isInfoVerifyApiActive: globalSettings.isInfoVerifyApiActive ?? false,
         infoVerifyApiKey: globalSettings.infoVerifyApiKey || '',
+        infoVerifyApiUrl: globalSettings.infoVerifyApiUrl || '',
         isServerCopyApiActive: globalSettings.isServerCopyApiActive ?? false,
         serverCopyApiKey: globalSettings.serverCopyApiKey || '',
         serverCopyApiUrl: globalSettings.serverCopyApiUrl || '',
@@ -5210,10 +5213,22 @@ Data: ${order.data || "N/A"}`;
                         )}
                       </div>
 
-                      {/* Info Verification API Settings */}
+                      {/* Info Verification & Biometric Checker API Settings */}
                       <div className="bg-white p-4 rounded-lg border border-slate-200 space-y-4">
-                        <div className="flex items-center justify-between">
-                          <h5 className="font-bold text-slate-800">তথ্য যাচাই (Info Verification)</h5>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h5 className="font-bold text-slate-800">তথ্য যাচাই ও বায়োমেট্রিক চেকার (Info Verification & Biometric Checker)</h5>
+                            <span
+                              className={cn(
+                                "text-[11px] font-bold px-2.5 py-0.5 rounded-full border",
+                                globalSettings?.infoVerifyApiKey?.trim()
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-amber-50 text-amber-700 border-amber-200"
+                              )}
+                            >
+                              {globalSettings?.infoVerifyApiKey?.trim() ? '✅ API Key সেভ করা আছে' : '⚠️ API Key সেভ করা নেই'}
+                            </span>
+                          </div>
                           <div className="flex items-center gap-4">
                             <label className="relative inline-flex items-center cursor-pointer" title="Maintenance Mode">
                               <input 
@@ -5273,17 +5288,59 @@ Data: ${order.data || "N/A"}`;
                             )}
 
                             <div className="space-y-2">
-                              <label className="text-sm font-medium text-slate-700">API Key (e.g. Porichoy)</label>
+                              <label className="text-sm font-medium text-slate-700">API Endpoint URL (Biometric Checker / Info Verify)</label>
                               <input 
-                                type="password"
-                                value={premiumSettingsForm.infoVerifyApiKey || ''}
-                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, infoVerifyApiKey: e.target.value })}
-                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none transition-all"
-                                placeholder="Enter API Key for Info Verification"
+                                type="text"
+                                value={premiumSettingsForm.infoVerifyApiUrl || ''}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, infoVerifyApiUrl: e.target.value })}
+                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none transition-all text-xs"
+                                placeholder="https://api.provider.com/api/v1/biometric-checker"
                               />
+                            </div>
+
+                            <div className="space-y-2">
+                              <label className="text-sm font-medium text-slate-700">API Key / Secret Token</label>
+                              <div className="relative">
+                                <input 
+                                  type={showInfoVerifyApiKey ? "text" : "password"}
+                                  autoComplete="off"
+                                  value={premiumSettingsForm.infoVerifyApiKey || ''}
+                                  onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, infoVerifyApiKey: e.target.value })}
+                                  className="w-full pl-4 pr-11 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none transition-all font-mono text-xs"
+                                  placeholder="Enter API Key for Biometric Checker / Info Verification"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowInfoVerifyApiKey(prev => !prev)}
+                                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                                  title={showInfoVerifyApiKey ? 'Hide API Key' : 'Show API Key'}
+                                >
+                                  {showInfoVerifyApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                </button>
+                              </div>
                             </div>
                           </div>
                         )}
+                        <div className="pt-2 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await updateGlobalSettings({
+                                isInfoVerifyApiActive: premiumSettingsForm.isInfoVerifyApiActive,
+                                isInfoVerifyMaintenance: premiumSettingsForm.isInfoVerifyMaintenance,
+                                isInfoVerifyTokenBased: premiumSettingsForm.isInfoVerifyTokenBased,
+                                infoVerifyTokenUrl: (premiumSettingsForm.infoVerifyTokenUrl || '').trim(),
+                                infoVerifyApiUrl: (premiumSettingsForm.infoVerifyApiUrl || '').trim(),
+                                infoVerifyApiKey: (premiumSettingsForm.infoVerifyApiKey || '').trim()
+                              });
+                              setSuccessMessage({ title: 'Success!', message: 'Info Verification & Biometric Checker API settings saved successfully.' });
+                              setShowSuccess(true);
+                            }}
+                            className="bg-emerald-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-emerald-700 transition-all shadow-sm active:scale-95"
+                          >
+                            Save Info & Biometric Settings
+                          </button>
+                        </div>
                       </div>
 
                       {/* Server Copy API Settings */}
@@ -6208,7 +6265,8 @@ Data: ${order.data || "N/A"}`;
                             isAutoSignApiActive: premiumSettingsForm.isAutoSignApiActive,
                             autoSignApiKey: premiumSettingsForm.autoSignApiKey,
                             isInfoVerifyApiActive: premiumSettingsForm.isInfoVerifyApiActive,
-                            infoVerifyApiKey: premiumSettingsForm.infoVerifyApiKey,
+                            infoVerifyApiKey: (premiumSettingsForm.infoVerifyApiKey || '').trim(),
+                            infoVerifyApiUrl: (premiumSettingsForm.infoVerifyApiUrl || '').trim(),
                             isServerCopyApiActive: premiumSettingsForm.isServerCopyApiActive,
                             serverCopyApiKey: (premiumSettingsForm.serverCopyApiKey || '').trim(),
                             serverCopyApiUrl: (premiumSettingsForm.serverCopyApiUrl || '').trim(),
@@ -6231,7 +6289,7 @@ Data: ${order.data || "N/A"}`;
                             isAutoSignTokenBased: premiumSettingsForm.isAutoSignTokenBased,
                             autoSignTokenUrl: premiumSettingsForm.autoSignTokenUrl,
                             isInfoVerifyTokenBased: premiumSettingsForm.isInfoVerifyTokenBased,
-                            infoVerifyTokenUrl: premiumSettingsForm.infoVerifyTokenUrl,
+                            infoVerifyTokenUrl: (premiumSettingsForm.infoVerifyTokenUrl || '').trim(),
                             isServerCopyTokenBased: premiumSettingsForm.isServerCopyTokenBased,
                             serverCopyTokenUrl: premiumSettingsForm.serverCopyTokenUrl,
                             isAutoNidTokenBased: premiumSettingsForm.isAutoNidTokenBased,
