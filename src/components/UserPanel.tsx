@@ -153,6 +153,10 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
     autoDownload?: boolean;
   } | null>(null);
 
+  const [isEditingNidAddress, setIsEditingNidAddress] = useState(false);
+  const [nidAddressInput, setNidAddressInput] = useState('');
+  const [isSavingNidAddress, setIsSavingNidAddress] = useState(false);
+
   const themeColors = [
     { name: 'Blue', color: '#2563eb' },
     { name: 'Purple', color: '#9333ea' },
@@ -4599,6 +4603,20 @@ Mobile-
 
                 {/* Right Side Actions */}
                 <div className="flex items-center gap-2 flex-shrink-0">
+                  {previewModal.nidData && (
+                    <button
+                      onClick={() => {
+                        const current = previewModal.nidData?.nidAddressLine || '';
+                        setNidAddressInput(current);
+                        setIsEditingNidAddress((prev) => !prev);
+                      }}
+                      className="px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer border border-blue-200 shadow-sm"
+                      title="কার্ডের পিছনের ঠিকানা সংশোধন করুন"
+                    >
+                      <Edit3 className="w-4 h-4 text-blue-600" />
+                      <span className="hidden sm:inline">ঠিকানা সংশোধন</span>
+                    </button>
+                  )}
                   <button
                     onClick={() => {
                       if (previewModal.nidData) {
@@ -4641,7 +4659,10 @@ Mobile-
                     <span className="hidden sm:inline">ডাউনলোড</span>
                   </button>
                   <button
-                    onClick={() => setPreviewModal(null)}
+                    onClick={() => {
+                      setIsEditingNidAddress(false);
+                      setPreviewModal(null);
+                    }}
                     className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all cursor-pointer"
 
                     title="বন্ধ করুন"
@@ -4664,6 +4685,88 @@ Mobile-
                   </span>
                 </div>
               </div>
+
+              {/* Inline Address Edit Panel */}
+              {previewModal.nidData && isEditingNidAddress && (
+                <div className="bg-blue-50/90 border-b border-blue-200 px-5 py-3.5 no-print flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    <label className="block text-xs font-bold text-blue-900 mb-1">
+                      কার্ডের পিছনের ঠিকানা সংশোধন করুন:
+                    </label>
+                    <input
+                      type="text"
+                      value={nidAddressInput}
+                      onChange={(e) => setNidAddressInput(e.target.value)}
+                      placeholder="যেমন: গ্রাম/রাস্তা: আন্দিকুমড়া, শেরুয়া, ডাকঘর: শেরপুর - ৫৮৪০, শেরপুর, বগুড়া"
+                      className="w-full text-xs px-3 py-2 bg-white border border-blue-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-slate-800"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0 self-end sm:self-center mt-1 sm:mt-4">
+                    <button
+                      disabled={isSavingNidAddress}
+                      onClick={async () => {
+                        if (!previewModal || !previewModal.nidData) return;
+                        setIsSavingNidAddress(true);
+                        try {
+                          const updatedAddress = nidAddressInput.trim();
+                          const updatedNidData: NidCardData = {
+                            ...previewModal.nidData,
+                            nidAddressLine: updatedAddress
+                          };
+
+                          const resultFilePayload = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(updatedNidData, null, 2));
+
+                          let updatedData = previewModal.order.data;
+                          if (updatedData) {
+                            const firstBrace = updatedData.indexOf('{');
+                            const lastBrace = updatedData.lastIndexOf('}');
+                            if (firstBrace !== -1 && lastBrace > firstBrace) {
+                              try {
+                                const parsed = JSON.parse(updatedData.slice(firstBrace, lastBrace + 1));
+                                if (parsed.result) parsed.result.nidAddressLine = updatedAddress;
+                                if (parsed.pdfUrl && parsed.pdfUrl.startsWith('data:application/json')) {
+                                  parsed.pdfUrl = resultFilePayload;
+                                }
+                                updatedData = updatedData.slice(0, firstBrace) + JSON.stringify(parsed, null, 2);
+                              } catch {}
+                            }
+                          }
+
+                          await updateDoc(doc(db, 'orders', previewModal.order.id), {
+                            resultFile: resultFilePayload,
+                            data: updatedData
+                          });
+
+                          setPreviewModal({
+                            ...previewModal,
+                            nidData: updatedNidData,
+                            order: {
+                              ...previewModal.order,
+                              resultFile: resultFilePayload,
+                              data: updatedData
+                            }
+                          });
+                          setIsEditingNidAddress(false);
+                        } catch (err: any) {
+                          alert('ঠিকানা সেভ করতে সমস্যা হয়েছে: ' + (err?.message || err));
+                        } finally {
+                          setIsSavingNidAddress(false);
+                        }
+                      }}
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      {isSavingNidAddress ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
+                      <span>সংরক্ষণ করুন</span>
+                    </button>
+                    <button
+                      onClick={() => setIsEditingNidAddress(false)}
+                      className="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-bold transition-all cursor-pointer"
+                    >
+                      বাতিল
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Content Body */}
               <div className="flex-1 p-3 sm:p-4 bg-slate-900/5 min-h-[500px] overflow-auto flex items-center justify-center relative">

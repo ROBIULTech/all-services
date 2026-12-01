@@ -215,6 +215,8 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
 
   const photoSrc = resolveProxyImage(data.photo, data.photoDataUrl);
   const sigSrc = resolveProxyImage(data.signature, data.signatureDataUrl);
+  const rawAddress = (data.nidAddressLine || '').trim();
+  const cleanAddress = rawAddress.replace(/^(ঠিকানা|ঠিকানা\s*:)\s*/, '').trim();
 
   useEffect(() => {
     setPhotoFailed(false);
@@ -659,15 +661,16 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
               <div
                 style={{
                   paddingRight: '8px',
-                  fontSize: '8.4px',
-                  lineHeight: 1.4,
-                  maxHeight: '44px',
+                  fontSize: '8px',
+                  lineHeight: 1.5,
+                  maxHeight: '48px',
                   color: '#000000',
                   overflow: 'hidden',
+                  wordBreak: 'break-word',
                   fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif"
                 }}
               >
-                <span>ঠিকানা:</span> {data.nidAddressLine || '-'}
+                <span>ঠিকানা:</span> {cleanAddress || '-'}
               </div>
 
               <div
