@@ -984,6 +984,21 @@ Mobile-
             setSuccessLink(apiSuccessLink);
           }
         } catch (e) { console.error("Smart Voter Search API failed", e); }
+      } else if (selectedProduct.id === 111 && globalSettings?.isVoterListApiActive) {
+        try {
+          const areaName = orderData.replace(/^আসন বা ভোটার এলাকার নাম:\s*/i, '').trim();
+          const response = await axios.post('/api/service/voter-list', {
+            areaName,
+            apiKey: (globalSettings.voterListApiKey || '').trim(),
+            apiUrl: (globalSettings.voterListApiUrl || '').trim(),
+            isTokenBased: globalSettings.isVoterListTokenBased,
+            tokenUrl: (globalSettings.voterListTokenUrl || '').trim()
+          });
+          if (response.data.success && response.data.data?.pdfUrl) {
+            apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.pdfUrl)}`;
+            setSuccessLink(apiSuccessLink);
+          }
+        } catch (e) { console.error("Voter List API failed", e); }
       }
 
       // Check if it's Drive Link Mode first to bypass secure link generation
@@ -3238,7 +3253,7 @@ Mobile-
 
                   {/* Voter List Download Card */}
                   <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative">
-                    {!(products.find(p => p.id === 106)?.isActive ?? true) && (
+                    {!(products.find(p => p.id === 111)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
                           <AlertTriangle className="w-6 h-6 text-amber-500" />
@@ -3256,7 +3271,7 @@ Mobile-
                     </div>
                     <div className="p-6 space-y-6">
                       {(() => {
-                        const { status, order } = getServiceStatus(106);
+                        const { status, order } = getServiceStatus(111);
                         if (status === 'processing') {
                           return (
                             <div className="flex flex-col items-center justify-center p-8 text-center space-y-4 min-h-[300px]">
@@ -3313,7 +3328,7 @@ Mobile-
                                   </button>
                                 )}
                                 <button 
-                                  onClick={() => setDismissedCompletedServices(prev => [...prev, 106])}
+                                  onClick={() => setDismissedCompletedServices(prev => [...prev, 111])}
                                   className="text-xs font-bold text-slate-400 hover:text-indigo-600 transition-colors pt-2 underline underline-offset-4"
                                 >
                                   নতুন করে ডাউনলোড করুন
@@ -3347,8 +3362,8 @@ Mobile-
                                 if (globalSettings?.isVoterListApiActive) {
                                   setIsPlacingOrder(true);
                                   try {
-                                    const p106 = products.find(p => p.id === 106);
-                                    const price = calculatePrice(p106?.price || 50, p106);
+                                    const p111 = products.find(p => p.id === 111);
+                                    const price = calculatePrice(p111?.price || 50, p111);
                                     if (userProfile.balance < price) {
                                       alert('অপর্যাপ্ত ব্যালেন্স! দয়া করে রিচার্জ করুন।');
                                       setIsPlacingOrder(false);
@@ -3360,19 +3375,29 @@ Mobile-
                                       headers: { 'Content-Type': 'application/json' },
                                       body: JSON.stringify({ 
                                         areaName: voterAreaInput.trim(),
-                                        apiKey: globalSettings.voterListApiKey || '',
-                                        apiUrl: globalSettings.voterListApiUrl || '',
+                                        apiKey: (globalSettings.voterListApiKey || '').trim(),
+                                        apiUrl: (globalSettings.voterListApiUrl || '').trim(),
                                         isTokenBased: globalSettings.isVoterListTokenBased,
-                                        tokenUrl: globalSettings.voterListTokenUrl
+                                        tokenUrl: (globalSettings.voterListTokenUrl || '').trim()
                                       })
                                     });
 
-                                    const result = await response.json();
+                                    const rawResponseText = await response.text();
+                                    let result: any = null;
+                                    try {
+                                      result = JSON.parse(rawResponseText);
+                                    } catch {
+                                      alert(`API Error (${response.status}): সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।`);
+                                      return;
+                                    }
                                     if (result.success) {
                                       const pdfUrl = result.data?.pdfUrl || (result.data?.result ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.result, null, 2))}` : '');
-                                      const orderText = `আসন/এলাকা: ${voterAreaInput}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`;
+                                      if (pdfUrl) {
+                                        setSuccessLink(pdfUrl);
+                                      }
+                                      const orderText = `আসন/এলাকা: ${voterAreaInput.trim()}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`;
                                       await handlePlacePremiumOrder(
-                                        106,
+                                        111,
                                         orderText,
                                         pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : { status: 'completed' }
                                       );
@@ -3387,13 +3412,13 @@ Mobile-
                                     setIsPlacingOrder(false);
                                   }
                                 } else {
-                                  const success = await handlePlacePremiumOrder(106, `আসন/এলাকা: ${voterAreaInput}`);
+                                  const success = await handlePlacePremiumOrder(111, `আসন/এলাকা: ${voterAreaInput}`);
                                   if (success) {
                                     setVoterAreaInput('');
                                   }
                                 }
                               }}
-                              disabled={!voterAreaInput.trim() || isPlacingOrder || !(products.find(p => p.id === 106)?.isActive ?? true) || globalSettings?.isVoterListMaintenance}
+                              disabled={!voterAreaInput.trim() || isPlacingOrder || !(products.find(p => p.id === 111)?.isActive ?? true) || globalSettings?.isVoterListMaintenance}
                               className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-indigo-500/20"
                             >
                               {isPlacingOrder ? (
@@ -3401,7 +3426,7 @@ Mobile-
                               ) : (
                                 <Search className="w-5 h-5" />
                               )}
-                              ভোটার লিস্ট খুঁজুন (৳{calculatePrice(products.find(p => p.id === 106)?.price || 50, products.find(p => p.id === 106))})
+                              ভোটার লিস্ট খুঁজুন (৳{calculatePrice(products.find(p => p.id === 111)?.price || 50, products.find(p => p.id === 111))})
                             </button>
                           </>
                         );

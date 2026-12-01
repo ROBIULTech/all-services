@@ -807,42 +807,189 @@ export async function getApp() {
   // Voter List Download API
   app.post("/api/service/voter-list", async (req, res) => {
     const { areaName, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
-    
-    if (!areaName) return res.status(400).json({ success: false, error: "আসন বা ভোটার এলাকার নাম প্রয়োজন (Area name required)" });
-    if (!apiKey && !apiUrl) return res.status(401).json({ success: false, error: "API Key বা Endpoint URL সেট করা নেই" });
-    
-    let finalToken = apiKey;
-    if (isTokenBased && tokenUrl) {
-      console.log("Using token-based auth for Voter List Download");
-      const token = await getAccessToken("voter-list", tokenUrl, apiKey);
+    const trimmedArea = String(areaName || "").trim();
+    if (!trimmedArea) {
+      return res.status(400).json({ success: false, error: "আসন বা ভোটার এলাকার নাম প্রয়োজন (Area name required)" });
+    }
+
+    let resolvedApiKey = String(apiKey || process.env.VOTER_LIST_API_KEY || "").trim();
+    let resolvedApiUrl = String(apiUrl || process.env.VOTER_LIST_API_URL || "").trim();
+    let resolvedTokenBased = Boolean(isTokenBased);
+    let resolvedTokenUrl = String(tokenUrl || "").trim();
+
+    if (!resolvedApiKey || !resolvedApiUrl) {
+      try {
+        const settingsSnap = await getDoc(doc(db, "settings", "general"));
+        if (settingsSnap.exists()) {
+          const settingsData = settingsSnap.data() as any;
+          if (!resolvedApiKey && settingsData?.voterListApiKey) {
+            resolvedApiKey = String(settingsData.voterListApiKey).trim();
+          }
+          if (!resolvedApiUrl && settingsData?.voterListApiUrl) {
+            resolvedApiUrl = String(settingsData.voterListApiUrl).trim();
+          }
+          if (!isTokenBased && settingsData?.isVoterListTokenBased) {
+            resolvedTokenBased = Boolean(settingsData.isVoterListTokenBased);
+          }
+          if (!resolvedTokenUrl && settingsData?.voterListTokenUrl) {
+            resolvedTokenUrl = String(settingsData.voterListTokenUrl).trim();
+          }
+        }
+      } catch (err) {
+        console.warn("Voter list Firestore settings fallback failed:", err);
+      }
+    }
+
+    const rawEndpoint = resolvedApiUrl || "https://apiprotal.com/api/v1/voterlist";
+    let targetUrl: URL;
+    try {
+      targetUrl = new URL(rawEndpoint);
+    } catch {
+      return res.status(400).json({ success: false, error: "Invalid Voter List API Endpoint URL" });
+    }
+
+    let finalToken = resolvedApiKey;
+    if (!finalToken && !targetUrl.searchParams.has("key")) {
+      return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
+    }
+
+    if (resolvedTokenBased && resolvedTokenUrl && finalToken) {
+      const token = await getAccessToken("voter-list", resolvedTokenUrl, finalToken);
       if (token) finalToken = token;
       else return res.status(401).json({ success: false, error: "Failed to obtain access token" });
     }
 
+    if (!resolvedTokenBased && !targetUrl.searchParams.has("key") && finalToken) {
+      targetUrl.searchParams.set("key", finalToken);
+    }
+    targetUrl.searchParams.set("name", trimmedArea);
+
     try {
-      console.log(`Calling Voter List API for area: ${areaName}`);
-      
-      const providerUrl = apiUrl || process.env.VOTER_LIST_API_URL || 'https://api.provider.com/v1/voter-list/download';
-      
-      const response = await axios.post(providerUrl, {
-        areaName,
-        seatName: areaName
-      }, {
-        headers: {
-          'Authorization': isTokenBased ? `Bearer ${finalToken}` : (finalToken?.startsWith('Bearer ') ? finalToken : `Bearer ${finalToken}`),
-          'X-API-KEY': !isTokenBased ? apiKey : undefined,
-          'Content-Type': 'application/json'
-        },
-        timeout: 25000
+      const reqHeaders: Record<string, string> = { Accept: "application/json, application/pdf" };
+      if (resolvedTokenBased) {
+        reqHeaders["Authorization"] = `Bearer ${finalToken}`;
+      } else if (finalToken) {
+        reqHeaders["X-API-KEY"] = finalToken;
+      }
+
+      let apiRes = await axios.get(targetUrl.toString(), {
+        headers: reqHeaders,
+        responseType: "arraybuffer",
+        timeout: 45000,
+        validateStatus: () => true
       });
 
-      console.log('Voter List API Response:', response.data);
-      res.json({ success: true, data: response.data });
+      // Fallback to POST if provider strictly rejects GET
+      if (apiRes.status === 405) {
+        apiRes = await axios.post(
+          rawEndpoint,
+          { name: trimmedArea, areaName: trimmedArea, seatName: trimmedArea },
+          {
+            headers: { ...reqHeaders, "Content-Type": "application/json" },
+            responseType: "arraybuffer",
+            timeout: 45000,
+            validateStatus: () => true
+          }
+        );
+      }
+
+      const buffer = Buffer.from(apiRes.data);
+      const contentType = String(apiRes.headers["content-type"] || "").toLowerCase();
+      const isPdfBinary = contentType.includes("application/pdf") || buffer.subarray(0, 5).toString("utf8") === "%PDF-";
+
+      if (isPdfBinary) {
+        let pdfResultUrl = "";
+        if (process.env.VERCEL || buffer.length <= 750 * 1024) {
+          pdfResultUrl = `data:application/pdf;base64,${buffer.toString("base64")}`;
+        } else {
+          const fileName = `voterlist_${Date.now()}.pdf`;
+          fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+          pdfResultUrl = `/uploads/${fileName}`;
+        }
+        return res.json({
+          success: true,
+          data: {
+            message: "ভোটার লিস্ট PDF সফলভাবে পাওয়া গেছে!",
+            name: trimmedArea,
+            pdfUrl: pdfResultUrl
+          }
+        });
+      }
+
+      const rawText = buffer.toString("utf8").trim();
+      let parsedJson: any = null;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        return res.status(apiRes.status >= 400 ? apiRes.status : 502).json({
+          success: false,
+          error: rawText.slice(0, 300) || `Unexpected response (${apiRes.status})`
+        });
+      }
+
+      if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
+          success: false,
+          error: parsedJson?.message || parsedJson?.error || "Voter List API returned an error",
+          details: parsedJson?.errors || undefined
+        });
+      }
+
+      const payload = parsedJson?.data ?? parsedJson;
+      let resolvedPdfUrl: string | null = null;
+      const candidate =
+        (typeof payload === "string" ? payload : null) ||
+        payload?.pdfUrl ||
+        payload?.pdf_url ||
+        payload?.download_url ||
+        payload?.downloadUrl ||
+        payload?.url ||
+        payload?.pdf ||
+        payload?.link ||
+        payload?.file ||
+        payload?.file_url ||
+        parsedJson?.pdfUrl ||
+        parsedJson?.pdf_url ||
+        parsedJson?.download_url ||
+        parsedJson?.url ||
+        parsedJson?.pdf ||
+        null;
+
+      if (typeof candidate === "string" && candidate.trim()) {
+        const trimmed = candidate.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
+          resolvedPdfUrl = trimmed;
+        } else if (trimmed.startsWith("data:application/pdf;base64,") || trimmed.startsWith("JVBERi0")) {
+          const base64Data = trimmed.replace(/^data:application\/pdf;base64,/, "");
+          if (process.env.VERCEL || base64Data.length <= 900 * 1024) {
+            resolvedPdfUrl = `data:application/pdf;base64,${base64Data}`;
+          } else {
+            const fileName = `voterlist_${Date.now()}.pdf`;
+            fs.writeFileSync(path.join(uploadsDir, fileName), Buffer.from(base64Data, "base64"));
+            resolvedPdfUrl = `/uploads/${fileName}`;
+          }
+        }
+      }
+
+      if (!resolvedPdfUrl && payload && typeof payload === "object") {
+        const jsonStr = JSON.stringify(payload, null, 2);
+        resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
+      }
+
+      return res.json({
+        success: true,
+        data: {
+          message: parsedJson?.message || "ভোটার লিস্ট সফলভাবে পাওয়া গেছে!",
+          name: trimmedArea,
+          pdfUrl: resolvedPdfUrl,
+          result: payload
+        }
+      });
     } catch (error: any) {
-      console.error("Voter List API Error:", error.response?.data || error.message);
-      res.status(500).json({ 
-        success: false, 
-        error: error.response?.data?.message || error.message || "Failed to fetch voter list via API" 
+      console.error("Voter List API Error:", error?.message || error);
+      return res.status(502).json({
+        success: false,
+        error: error?.message || "Failed to reach Voter List API provider"
       });
     }
   });

@@ -26,6 +26,7 @@ export const MessageModal: React.FC<MessageModalProps> = ({ user, globalSettings
     { name: 'Server Copy', active: globalSettings.isServerCopyApiActive },
     { name: 'Auto NID', active: globalSettings.isAutoNidApiActive },
     { name: 'Smart Voter', active: globalSettings.isSmartVoterApiActive },
+    { name: 'Voter List', active: globalSettings.isVoterListApiActive },
   ];
 
   const handleSend = () => {

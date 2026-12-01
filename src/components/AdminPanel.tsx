@@ -72,7 +72,8 @@ import {
   ShieldAlert,
   Ban,
   AlertTriangle,
-  Share2
+  Share2,
+  FileSearch
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import axios from 'axios';
@@ -171,7 +172,7 @@ const icons = {
   LayoutGrid, Smartphone, CreditCard, FileText, ShieldCheck, 
   UserCheck, MapPin, Globe, Search, Zap, Clock, Tag, 
   Fingerprint, Landmark, Briefcase, GraduationCap, Heart, 
-  ShoppingCart, Settings, Bell, Info, HelpCircle, Mail, Phone
+  ShoppingCart, Settings, Bell, Info, HelpCircle, Mail, Phone, FileSearch
 };
 
 const AdminPanel: React.FC<AdminPanelProps> = ({
@@ -918,6 +919,7 @@ https://all-services-roan.vercel.app/`;
   });
 
   const [showAutoNidApiKey, setShowAutoNidApiKey] = useState(true);
+  const [showVoterListApiKey, setShowVoterListApiKey] = useState(false);
   const [premiumSettingsForm, setPremiumSettingsForm] = useState({
     premiumUnlockFee: globalSettings?.premiumUnlockFee || 500,
     isPremiumFeatureActive: globalSettings?.isPremiumFeatureActive ?? true,
@@ -5595,16 +5597,46 @@ Data: ${order.data || "N/A"}`;
 
                             <div className="space-y-2">
                               <label className="text-sm font-medium text-slate-700">API Key / Secret Token</label>
-                              <input 
-                                type="password"
-                                value={premiumSettingsForm.voterListApiKey || ''}
-                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, voterListApiKey: e.target.value })}
-                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-xs"
-                                placeholder="Enter API Key for Voter List Download"
-                              />
+                              <div className="relative">
+                                <input 
+                                  type={showVoterListApiKey ? "text" : "password"}
+                                  autoComplete="off"
+                                  value={premiumSettingsForm.voterListApiKey || ''}
+                                  onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, voterListApiKey: e.target.value })}
+                                  className="w-full pl-4 pr-11 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all font-mono text-xs"
+                                  placeholder="Enter API Key for Voter List Download"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowVoterListApiKey(prev => !prev)}
+                                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                                  title={showVoterListApiKey ? 'Hide API Key' : 'Show API Key'}
+                                >
+                                  {showVoterListApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                </button>
+                              </div>
                             </div>
                           </div>
                         )}
+                        <div className="pt-2 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await updateGlobalSettings({
+                                isVoterListApiActive: premiumSettingsForm.isVoterListApiActive,
+                                isVoterListTokenBased: premiumSettingsForm.isVoterListTokenBased,
+                                voterListTokenUrl: (premiumSettingsForm.voterListTokenUrl || '').trim(),
+                                voterListApiUrl: (premiumSettingsForm.voterListApiUrl || '').trim(),
+                                voterListApiKey: (premiumSettingsForm.voterListApiKey || '').trim()
+                              });
+                              setSuccessMessage({ title: 'Success!', message: 'Voter List API settings saved successfully.' });
+                              setShowSuccess(true);
+                            }}
+                            className="bg-indigo-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-indigo-700 transition-all shadow-sm active:scale-95"
+                          >
+                            Save Voter List Settings
+                          </button>
+                        </div>
                       </div>
 
 
