@@ -58,7 +58,8 @@ import {
   Home,
   Megaphone,
   Sun,
-  Moon
+  Moon,
+  CloudDownload
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn, compressImageAsBase64, downloadFile, getExtensionFromUrl, getExtensionFromMime, extractGoogleDriveId, downloadBase64 } from '../lib/utils';
@@ -265,6 +266,7 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
   const [autoNidNumber, setAutoNidNumber] = useState('');
   const [autoNidDob, setAutoNidDob] = useState('');
   const [voterAreaInput, setVoterAreaInput] = useState('');
+  const [tinCertInput, setTinCertInput] = useState('');
   const [smartVoterModalOpen, setSmartVoterModalOpen] = useState(false);
   const [smartVoterData, setSmartVoterData] = useState({
     division: '', district: '', seat: '', upazila: '', union: '', center: '',
@@ -999,6 +1001,21 @@ Mobile-
             setSuccessLink(apiSuccessLink);
           }
         } catch (e) { console.error("Voter List API failed", e); }
+      } else if (selectedProduct.id === 112 && globalSettings?.isTinCertApiActive) {
+        try {
+          const tin = orderData.replace(/^TIN Number:\s*/i, '').trim();
+          const response = await axios.post('/api/service/tin-certificate', {
+            tin,
+            apiKey: (globalSettings.tinCertApiKey || '').trim(),
+            apiUrl: (globalSettings.tinCertApiUrl || '').trim(),
+            isTokenBased: globalSettings.isTinCertTokenBased,
+            tokenUrl: (globalSettings.tinCertTokenUrl || '').trim()
+          });
+          if (response.data.success && response.data.data?.pdfUrl) {
+            apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.pdfUrl)}`;
+            setSuccessLink(apiSuccessLink);
+          }
+        } catch (e) { console.error("TIN Certificate API failed", e); }
       }
 
       // Check if it's Drive Link Mode first to bypass secure link generation
@@ -3429,6 +3446,192 @@ Mobile-
                               ভোটার লিস্ট খুঁজুন (৳{calculatePrice(products.find(p => p.id === 111)?.price || 50, products.find(p => p.id === 111))})
                             </button>
                           </>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  {/* TIN Certificate API Card */}
+                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative">
+                    {!(products.find(p => p.id === 112)?.isActive ?? true) && (
+                      <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
+                        <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
+                          <AlertTriangle className="w-6 h-6 text-amber-500" />
+                        </div>
+                        <h4 className="text-white font-bold text-lg">কাজ বন্ধ আছে</h4>
+                        <p className="text-slate-300 text-xs mt-1">এই সার্ভিসটি সাময়িকভাবে বন্ধ রাখা হয়েছে।</p>
+                      </div>
+                    )}
+                    <div className="p-6 border-b border-slate-200 flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-xl font-bold text-orange-600 flex items-center gap-2">
+                          <FileText className="w-6 h-6" />
+                          TIN Certificate
+                        </h3>
+                        <p className="text-sm text-slate-500 mt-1">১২ সংখ্যার TIN নম্বর দিয়ে সরাসরি টিন সার্টিফিকেট / তথ্য সংগ্রহ করুন।</p>
+                      </div>
+                      <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200 whitespace-nowrap">
+                        ৳{calculatePrice(products.find(p => p.id === 112)?.price || 50, products.find(p => p.id === 112))}
+                      </span>
+                    </div>
+                    <div className="p-6 space-y-6">
+                      {(() => {
+                        const { status, order } = getServiceStatus(112);
+                        if (status === 'processing') {
+                          return (
+                            <div className="flex flex-col items-center justify-center p-8 text-center space-y-4 min-h-[250px]">
+                              <div className="relative">
+                                <div className="w-16 h-16 border-4 border-slate-100 border-t-orange-600 rounded-full animate-spin" />
+                                <FileText className="w-6 h-6 text-orange-600 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-pulse" />
+                              </div>
+                              <div className="space-y-2">
+                                <h4 className="text-lg font-bold text-slate-800 animate-pulse uppercase tracking-tight">অর্ডার যাচাই চলছে...</h4>
+                                <p className="text-xs text-slate-500 leading-relaxed font-medium">
+                                  আপনার TIN সার্টিফিকেট অর্ডারটি যাচাই করা হচ্ছে। <br />
+                                  দয়া করে কিছুক্ষণ অপেক্ষা করুন।
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        }
+                        if (status === 'completed' && order) {
+                           return (
+                             <div className="flex flex-col items-center justify-center p-8 text-center space-y-4 min-h-[250px] animate-in fade-in zoom-in duration-300">
+                                <div className="w-16 h-16 bg-orange-50 rounded-full flex items-center justify-center mb-2">
+                                  <CheckCircle2 className="w-8 h-8 text-orange-600" />
+                                </div>
+                                <div className="space-y-1">
+                                  <h4 className="text-lg font-bold text-slate-900 uppercase">সম্পন্ন হয়েছে!</h4>
+                                  <p className="text-xs text-slate-500 font-medium">আপনার TIN সার্টিফিকেট ফাইলটি ডাউনলোডের জন্য প্রস্তুত।</p>
+                                </div>
+                                {order.resultFile && (
+                                  <button 
+                                    onClick={() => handleSecureDownload(order, 'resultFile')}
+                                    disabled={downloadingOrderId === order.id}
+                                    className="w-full flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-orange-500/20 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {downloadingOrderId === order.id ? (
+                                      <Loader2 className="w-5 h-5 animate-spin" />
+                                    ) : (
+                                      <Download className="w-5 h-5" />
+                                    )}
+                                    ফাইল ডাউনলোড করুন
+                                  </button>
+                                )}
+                                {order.successLink && (
+                                  <button 
+                                    onClick={() => handleSecureDownload(order, 'successLink')}
+                                    disabled={downloadingOrderId === order.id}
+                                    className="w-full flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-orange-500/20 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {downloadingOrderId === order.id ? (
+                                      <Loader2 className="w-5 h-5 animate-spin" />
+                                    ) : (
+                                      <Download className="w-5 h-5" />
+                                    )}
+                                    ডাউনলোড করুন
+                                  </button>
+                                )}
+                                <button 
+                                  onClick={() => setDismissedCompletedServices(prev => [...prev, 112])}
+                                  className="text-xs font-bold text-slate-400 hover:text-orange-600 transition-colors pt-2 underline underline-offset-4"
+                                >
+                                  নতুন করে ডাউনলোড করুন
+                                </button>
+                              </div>
+                           );
+                        }
+                        return (
+                          <div className="space-y-3">
+                            <label className="block text-xs font-extrabold uppercase tracking-wide text-slate-700">
+                              TAXPAYER IDENTIFICATION NUMBER (TIN) <span className="text-red-500">*</span>
+                            </label>
+                            <div className="flex flex-col sm:flex-row gap-3">
+                              <input 
+                                type="text" 
+                                value={tinCertInput || ''}
+                                onChange={(e) => setTinCertInput(e.target.value)}
+                                placeholder="e.g. 828652666683"
+                                className="flex-1 border border-slate-200 rounded-xl px-4 py-3 text-slate-800 bg-white focus:ring-2 focus:ring-orange-500 focus:border-orange-500 outline-none transition-all font-mono text-sm"
+                              />
+                              <button 
+                                onClick={async () => {
+                                  const cleanTin = tinCertInput.trim();
+                                  if (!cleanTin) {
+                                    alert('দয়া করে আপনার TIN নম্বর লিখুন।');
+                                    return;
+                                  }
+                                  if (globalSettings?.isTinCertApiActive) {
+                                    setIsPlacingOrder(true);
+                                    try {
+                                      const p112 = products.find(p => p.id === 112);
+                                      const price = calculatePrice(p112?.price || 50, p112);
+                                      if (userProfile.balance < price) {
+                                        alert('অপর্যাপ্ত ব্যালেন্স! দয়া করে রিচার্জ করুন।');
+                                        setIsPlacingOrder(false);
+                                        return;
+                                      }
+
+                                      const response = await fetch('/api/service/tin-certificate', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ 
+                                          tin: cleanTin,
+                                          apiKey: (globalSettings.tinCertApiKey || '').trim(),
+                                          apiUrl: (globalSettings.tinCertApiUrl || '').trim(),
+                                          isTokenBased: globalSettings.isTinCertTokenBased,
+                                          tokenUrl: (globalSettings.tinCertTokenUrl || '').trim()
+                                        })
+                                      });
+
+                                      const rawResponseText = await response.text();
+                                      let result: any = null;
+                                      try {
+                                        result = JSON.parse(rawResponseText);
+                                      } catch {
+                                        alert(`API Error (${response.status}): সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।`);
+                                        return;
+                                      }
+                                      if (result.success) {
+                                        const pdfUrl = result.data?.pdfUrl || (result.data?.result ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.result, null, 2))}` : '');
+                                        if (pdfUrl) {
+                                          setSuccessLink(pdfUrl);
+                                        }
+                                        const orderText = `TIN Number: ${cleanTin}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`;
+                                        await handlePlacePremiumOrder(
+                                          112,
+                                          orderText,
+                                          pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : { status: 'completed' }
+                                        );
+                                        setTinCertInput('');
+                                        alert('TIN সার্টিফিকেট সফলভাবে সংগ্রহ করা হয়েছে!');
+                                      } else {
+                                        alert(`API Error: ${result.error || 'Unknown error'}`);
+                                      }
+                                    } catch (error: any) {
+                                      alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
+                                    } finally {
+                                      setIsPlacingOrder(false);
+                                    }
+                                  } else {
+                                    const success = await handlePlacePremiumOrder(112, `TIN Number: ${cleanTin}`);
+                                    if (success) {
+                                      setTinCertInput('');
+                                    }
+                                  }
+                                }}
+                                disabled={!tinCertInput.trim() || isPlacingOrder || !(products.find(p => p.id === 112)?.isActive ?? true) || globalSettings?.isTinCertMaintenance}
+                                className="bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-orange-500/20 whitespace-nowrap"
+                              >
+                                {isPlacingOrder ? (
+                                  <Loader2 className="w-5 h-5 animate-spin" />
+                                ) : (
+                                  <CloudDownload className="w-5 h-5" />
+                                )}
+                                Fetch TIN Data
+                              </button>
+                            </div>
+                          </div>
                         );
                       })()}
                     </div>

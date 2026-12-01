@@ -157,6 +157,12 @@ export interface GlobalSettings {
   isVoterListTokenBased?: boolean;
   voterListTokenUrl?: string;
   isVoterListMaintenance?: boolean;
+  isTinCertApiActive?: boolean;
+  tinCertApiKey?: string;
+  tinCertApiUrl?: string;
+  isTinCertTokenBased?: boolean;
+  tinCertTokenUrl?: string;
+  isTinCertMaintenance?: boolean;
   marqueeText?: string;
   categories?: string[];
   apkLink?: string;

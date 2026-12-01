@@ -27,6 +27,7 @@ export const MessageModal: React.FC<MessageModalProps> = ({ user, globalSettings
     { name: 'Auto NID', active: globalSettings.isAutoNidApiActive },
     { name: 'Smart Voter', active: globalSettings.isSmartVoterApiActive },
     { name: 'Voter List', active: globalSettings.isVoterListApiActive },
+    { name: 'TIN Cert', active: globalSettings.isTinCertApiActive },
   ];
 
   const handleSend = () => {
