@@ -266,7 +266,8 @@ Assessment Year:` },
   { id: 104, titleBn: 'অটো এনআইডি', titleEn: 'Auto NID', category: 'PREMIUM', icon: CreditCard, color: 'bg-purple-600', price: 100, isActive: true, defaultData: 'এনআইডি নম্বর:\nজন্ম তারিখ (YYYY-MM-DD):' },
   { id: 105, titleBn: 'স্মার্ট ভোটার অনুসন্ধান', titleEn: 'Smart Voter Search', category: 'PREMIUM', icon: UserCheck, color: 'bg-teal-600', price: 50, isActive: true },
   { id: 111, titleBn: 'ভোটার লিস্ট ডাউনলোড', titleEn: 'Voter List Download', category: 'PREMIUM', icon: FileSearch, iconName: 'FileSearch', color: 'bg-indigo-600', price: 50, isActive: true, defaultData: 'আসন বা ভোটার এলাকার নাম:' },
-  { id: 112, titleBn: 'টিন সার্টিফিকেট (TIN)', titleEn: 'TIN Certificate', category: 'PREMIUM', icon: FileText, iconName: 'FileText', color: 'bg-orange-600', price: 50, isActive: true, defaultData: 'TIN Number:' }
+  { id: 112, titleBn: 'টিন সার্টিফিকেট (TIN)', titleEn: 'TIN Certificate', category: 'PREMIUM', icon: FileText, iconName: 'FileText', color: 'bg-orange-600', price: 50, isActive: true, defaultData: 'TIN Number:' },
+  { id: 113, titleBn: 'NID User Pass Set', titleEn: 'NID User Pass Set', category: 'PREMIUM', icon: Key, iconName: 'Lock', color: 'bg-purple-600', price: 100, isActive: true, defaultData: 'NID Number:\nDOB (YYYY-MM-DD):' }
 ];
 
 export default function App() {

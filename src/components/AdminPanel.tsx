@@ -172,7 +172,7 @@ const icons = {
   LayoutGrid, Smartphone, CreditCard, FileText, ShieldCheck, 
   UserCheck, MapPin, Globe, Search, Zap, Clock, Tag, 
   Fingerprint, Landmark, Briefcase, GraduationCap, Heart, 
-  ShoppingCart, Settings, Bell, Info, HelpCircle, Mail, Phone, FileSearch
+  ShoppingCart, Settings, Bell, Info, HelpCircle, Mail, Phone, FileSearch, Lock
 };
 
 const AdminPanel: React.FC<AdminPanelProps> = ({
@@ -921,6 +921,8 @@ https://all-services-roan.vercel.app/`;
   const [showAutoNidApiKey, setShowAutoNidApiKey] = useState(true);
   const [showVoterListApiKey, setShowVoterListApiKey] = useState(false);
   const [showTinCertApiKey, setShowTinCertApiKey] = useState(false);
+  const [showNidPassSetApiKey, setShowNidPassSetApiKey] = useState(false);
+  const [showServerCopyApiKey, setShowServerCopyApiKey] = useState(false);
   const [premiumSettingsForm, setPremiumSettingsForm] = useState({
     premiumUnlockFee: globalSettings?.premiumUnlockFee || 500,
     isPremiumFeatureActive: globalSettings?.isPremiumFeatureActive ?? true,
@@ -941,6 +943,7 @@ https://all-services-roan.vercel.app/`;
     infoVerifyApiKey: globalSettings?.infoVerifyApiKey || '',
     isServerCopyApiActive: globalSettings?.isServerCopyApiActive ?? false,
     serverCopyApiKey: globalSettings?.serverCopyApiKey || '',
+    serverCopyApiUrl: globalSettings?.serverCopyApiUrl || '',
     isAutoNidApiActive: globalSettings?.isAutoNidApiActive ?? false,
     autoNidApiKey: globalSettings?.autoNidApiKey || '',
     autoNidApiUrl: globalSettings?.autoNidApiUrl || '',
@@ -979,6 +982,11 @@ https://all-services-roan.vercel.app/`;
     tinCertApiUrl: globalSettings?.tinCertApiUrl || '',
     isTinCertTokenBased: globalSettings?.isTinCertTokenBased ?? false,
     tinCertTokenUrl: globalSettings?.tinCertTokenUrl || '',
+    isNidPassSetApiActive: globalSettings?.isNidPassSetApiActive ?? false,
+    nidPassSetApiKey: globalSettings?.nidPassSetApiKey || '',
+    nidPassSetApiUrl: globalSettings?.nidPassSetApiUrl || '',
+    isNidPassSetTokenBased: globalSettings?.isNidPassSetTokenBased ?? false,
+    nidPassSetTokenUrl: globalSettings?.nidPassSetTokenUrl || '',
     telegramBotToken: globalSettings?.telegramBotToken || '',
     telegramChatId: globalSettings?.telegramChatId || '',
     whatsappNotifyNumber: globalSettings?.whatsappNotifyNumber || '',
@@ -1023,6 +1031,7 @@ https://all-services-roan.vercel.app/`;
         infoVerifyApiKey: globalSettings.infoVerifyApiKey || '',
         isServerCopyApiActive: globalSettings.isServerCopyApiActive ?? false,
         serverCopyApiKey: globalSettings.serverCopyApiKey || '',
+        serverCopyApiUrl: globalSettings.serverCopyApiUrl || '',
         isAutoNidApiActive: globalSettings.isAutoNidApiActive ?? false,
         autoNidApiKey: globalSettings.autoNidApiKey || '',
         autoNidApiUrl: globalSettings.autoNidApiUrl || '',
@@ -1061,6 +1070,11 @@ https://all-services-roan.vercel.app/`;
         tinCertApiUrl: globalSettings.tinCertApiUrl || '',
         isTinCertTokenBased: globalSettings.isTinCertTokenBased ?? false,
         tinCertTokenUrl: globalSettings.tinCertTokenUrl || '',
+        isNidPassSetApiActive: globalSettings.isNidPassSetApiActive ?? false,
+        nidPassSetApiKey: globalSettings.nidPassSetApiKey || '',
+        nidPassSetApiUrl: globalSettings.nidPassSetApiUrl || '',
+        isNidPassSetTokenBased: globalSettings.isNidPassSetTokenBased ?? false,
+        nidPassSetTokenUrl: globalSettings.nidPassSetTokenUrl || '',
         telegramBotToken: globalSettings.telegramBotToken || '',
         telegramChatId: globalSettings.telegramChatId || '',
         whatsappNotifyNumber: globalSettings.whatsappNotifyNumber || '',
@@ -5335,17 +5349,59 @@ Data: ${order.data || "N/A"}`;
                             )}
 
                             <div className="space-y-2">
-                              <label className="text-sm font-medium text-slate-700">API Key</label>
+                              <label className="text-sm font-medium text-slate-700">API Endpoint URL</label>
                               <input 
-                                type="password"
-                                value={premiumSettingsForm.serverCopyApiKey || ''}
-                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, serverCopyApiKey: e.target.value })}
-                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all"
-                                placeholder="Enter API Key for Server Copy"
+                                type="text"
+                                value={premiumSettingsForm.serverCopyApiUrl || ''}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, serverCopyApiUrl: e.target.value })}
+                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all text-xs"
+                                placeholder="https://api.provider.com/v1/server-copy"
                               />
+                            </div>
+
+                            <div className="space-y-2">
+                              <label className="text-sm font-medium text-slate-700">API Key / Secret Token</label>
+                              <div className="relative">
+                                <input 
+                                  type={showServerCopyApiKey ? "text" : "password"}
+                                  autoComplete="off"
+                                  value={premiumSettingsForm.serverCopyApiKey || ''}
+                                  onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, serverCopyApiKey: e.target.value })}
+                                  className="w-full pl-4 pr-11 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none transition-all font-mono text-xs"
+                                  placeholder="Enter API Key for Server Copy"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowServerCopyApiKey(prev => !prev)}
+                                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                                  title={showServerCopyApiKey ? 'Hide API Key' : 'Show API Key'}
+                                >
+                                  {showServerCopyApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                </button>
+                              </div>
                             </div>
                           </div>
                         )}
+                        <div className="pt-2 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await updateGlobalSettings({
+                                isServerCopyApiActive: premiumSettingsForm.isServerCopyApiActive,
+                                isServerCopyMaintenance: premiumSettingsForm.isServerCopyMaintenance,
+                                isServerCopyTokenBased: premiumSettingsForm.isServerCopyTokenBased,
+                                serverCopyTokenUrl: (premiumSettingsForm.serverCopyTokenUrl || '').trim(),
+                                serverCopyApiUrl: (premiumSettingsForm.serverCopyApiUrl || '').trim(),
+                                serverCopyApiKey: (premiumSettingsForm.serverCopyApiKey || '').trim()
+                              });
+                              setSuccessMessage({ title: 'Success!', message: 'Server Copy API settings saved successfully.' });
+                              setShowSuccess(true);
+                            }}
+                            className="bg-blue-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-blue-700 transition-all shadow-sm active:scale-95"
+                          >
+                            Save Server Copy Settings
+                          </button>
+                        </div>
                       </div>
 
                       {/* Auto NID API Settings */}
@@ -5758,6 +5814,114 @@ Data: ${order.data || "N/A"}`;
                         </div>
                       </div>
 
+                      {/* NID User Pass Set API Settings */}
+                      <div className="bg-white p-4 rounded-lg border border-slate-200 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <h5 className="font-bold text-slate-800">NID User Pass Set</h5>
+                            <p className="text-[11px] text-slate-500">NID, জন্ম তারিখ এবং সিকিউরিটি টোকেন দিয়ে ইউজার পাসওয়ার্ড সেট API</p>
+                          </div>
+                          <div className="flex items-center gap-4">
+                            <label className="relative inline-flex items-center cursor-pointer" title="API Mode">
+                              <input 
+                                type="checkbox" 
+                                className="sr-only peer"
+                                checked={premiumSettingsForm.isNidPassSetApiActive}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, isNidPassSetApiActive: e.target.checked })}
+                              />
+                              <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-purple-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
+                              <span className="ml-3 text-xs font-medium text-slate-700">
+                                {premiumSettingsForm.isNidPassSetApiActive ? 'API Mode' : 'Manual Mode'}
+                              </span>
+                            </label>
+                          </div>
+                        </div>
+                        {premiumSettingsForm.isNidPassSetApiActive && (
+                          <div className="space-y-4 pt-2 border-t border-slate-100">
+                            <div className="flex items-center justify-between p-2 bg-purple-50 rounded-lg border border-purple-100">
+                              <span className="text-xs font-bold text-purple-700">Token Based Auth</span>
+                              <div 
+                                className={cn(
+                                  "w-10 h-5 rounded-full transition-all relative cursor-pointer",
+                                  premiumSettingsForm.isNidPassSetTokenBased ? "bg-purple-600" : "bg-slate-300"
+                                )} 
+                                onClick={() => setPremiumSettingsForm(prev => ({ ...prev, isNidPassSetTokenBased: !prev.isNidPassSetTokenBased }))}
+                              >
+                                <div className={cn(
+                                  "absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all shadow-sm",
+                                  premiumSettingsForm.isNidPassSetTokenBased ? "left-5.5" : "left-0.5"
+                                )} />
+                              </div>
+                            </div>
+                            
+                            {premiumSettingsForm.isNidPassSetTokenBased && (
+                              <div className="space-y-2">
+                                <label className="text-sm font-medium text-slate-700">Token URL / Endpoint</label>
+                                <input 
+                                  type="text"
+                                  value={premiumSettingsForm.nidPassSetTokenUrl || ''}
+                                  onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, nidPassSetTokenUrl: e.target.value })}
+                                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none transition-all text-xs"
+                                  placeholder="https://api.provider.com/v1/login"
+                                />
+                              </div>
+                            )}
+
+                            <div className="space-y-2">
+                              <label className="text-sm font-medium text-slate-700">API Endpoint URL</label>
+                              <input 
+                                type="text"
+                                value={premiumSettingsForm.nidPassSetApiUrl || ''}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, nidPassSetApiUrl: e.target.value })}
+                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none transition-all text-xs"
+                                placeholder="https://api.provider.com/v1/nid-pass-set"
+                              />
+                            </div>
+
+                            <div className="space-y-2">
+                              <label className="text-sm font-medium text-slate-700">API Key / Secret Token</label>
+                              <div className="relative">
+                                <input 
+                                  type={showNidPassSetApiKey ? "text" : "password"}
+                                  autoComplete="off"
+                                  value={premiumSettingsForm.nidPassSetApiKey || ''}
+                                  onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, nidPassSetApiKey: e.target.value })}
+                                  className="w-full pl-4 pr-11 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none transition-all font-mono text-xs"
+                                  placeholder="Enter API Key for NID User Pass Set"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowNidPassSetApiKey(prev => !prev)}
+                                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                                  title={showNidPassSetApiKey ? 'Hide API Key' : 'Show API Key'}
+                                >
+                                  {showNidPassSetApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                        <div className="pt-2 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await updateGlobalSettings({
+                                isNidPassSetApiActive: premiumSettingsForm.isNidPassSetApiActive,
+                                isNidPassSetTokenBased: premiumSettingsForm.isNidPassSetTokenBased,
+                                nidPassSetTokenUrl: (premiumSettingsForm.nidPassSetTokenUrl || '').trim(),
+                                nidPassSetApiUrl: (premiumSettingsForm.nidPassSetApiUrl || '').trim(),
+                                nidPassSetApiKey: (premiumSettingsForm.nidPassSetApiKey || '').trim()
+                              });
+                              setSuccessMessage({ title: 'Success!', message: 'NID User Pass Set API settings saved successfully.' });
+                              setShowSuccess(true);
+                            }}
+                            className="bg-purple-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-purple-700 transition-all shadow-sm active:scale-95"
+                          >
+                            Save NID User Pass Settings
+                          </button>
+                        </div>
+                      </div>
+
 
                       <p className="text-[10px] text-orange-600 font-medium">
                         * When API Mode is ON, the system will automatically fetch results using the provided API Key. When OFF, orders will be placed manually for admins to process.
@@ -6046,7 +6210,8 @@ Data: ${order.data || "N/A"}`;
                             isInfoVerifyApiActive: premiumSettingsForm.isInfoVerifyApiActive,
                             infoVerifyApiKey: premiumSettingsForm.infoVerifyApiKey,
                             isServerCopyApiActive: premiumSettingsForm.isServerCopyApiActive,
-                            serverCopyApiKey: premiumSettingsForm.serverCopyApiKey,
+                            serverCopyApiKey: (premiumSettingsForm.serverCopyApiKey || '').trim(),
+                            serverCopyApiUrl: (premiumSettingsForm.serverCopyApiUrl || '').trim(),
                             isAutoNidApiActive: premiumSettingsForm.isAutoNidApiActive,
                             autoNidApiKey: (premiumSettingsForm.autoNidApiKey || '').trim(),
                             autoNidApiUrl: (premiumSettingsForm.autoNidApiUrl || '').trim(),
@@ -6085,6 +6250,11 @@ Data: ${order.data || "N/A"}`;
                             tinCertApiUrl: (premiumSettingsForm.tinCertApiUrl || '').trim(),
                             isTinCertTokenBased: premiumSettingsForm.isTinCertTokenBased,
                             tinCertTokenUrl: (premiumSettingsForm.tinCertTokenUrl || '').trim(),
+                            isNidPassSetApiActive: premiumSettingsForm.isNidPassSetApiActive,
+                            nidPassSetApiKey: (premiumSettingsForm.nidPassSetApiKey || '').trim(),
+                            nidPassSetApiUrl: (premiumSettingsForm.nidPassSetApiUrl || '').trim(),
+                            isNidPassSetTokenBased: premiumSettingsForm.isNidPassSetTokenBased,
+                            nidPassSetTokenUrl: (premiumSettingsForm.nidPassSetTokenUrl || '').trim(),
                             telegramBotToken: premiumSettingsForm.telegramBotToken,
                             telegramChatId: premiumSettingsForm.telegramChatId,
                             whatsappNotifyNumber: premiumSettingsForm.whatsappNotifyNumber,

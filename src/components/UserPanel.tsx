@@ -59,7 +59,8 @@ import {
   Megaphone,
   Sun,
   Moon,
-  CloudDownload
+  CloudDownload,
+  Play
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn, compressImageAsBase64, downloadFile, getExtensionFromUrl, getExtensionFromMime, extractGoogleDriveId, downloadBase64 } from '../lib/utils';
@@ -267,6 +268,9 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
   const [autoNidDob, setAutoNidDob] = useState('');
   const [voterAreaInput, setVoterAreaInput] = useState('');
   const [tinCertInput, setTinCertInput] = useState('');
+  const [nidPassNid, setNidPassNid] = useState('');
+  const [nidPassDob, setNidPassDob] = useState('');
+  const [nidPassToken, setNidPassToken] = useState('');
   const [smartVoterModalOpen, setSmartVoterModalOpen] = useState(false);
   const [smartVoterData, setSmartVoterData] = useState({
     division: '', district: '', seat: '', upazila: '', union: '', center: '',
@@ -940,12 +944,14 @@ Mobile-
           const response = await axios.post('/api/service/server-copy', {
             nid,
             dob,
-            apiKey: globalSettings.serverCopyApiKey,
+            apiKey: (globalSettings.serverCopyApiKey || '').trim(),
+            apiUrl: (globalSettings.serverCopyApiUrl || '').trim(),
             isTokenBased: globalSettings.isServerCopyTokenBased,
-            tokenUrl: globalSettings.serverCopyTokenUrl
+            tokenUrl: (globalSettings.serverCopyTokenUrl || '').trim()
           });
-          if (response.data.success) {
-            apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.documentUrl)}`;
+          if (response.data.success && (response.data.data?.documentUrl || response.data.data?.pdfUrl)) {
+            const url = response.data.data.documentUrl || response.data.data.pdfUrl;
+            apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(url)}`;
             setSuccessLink(apiSuccessLink);
           }
         } catch (e) { console.error("Server Copy API failed", e); }
@@ -1016,6 +1022,26 @@ Mobile-
             setSuccessLink(apiSuccessLink);
           }
         } catch (e) { console.error("TIN Certificate API failed", e); }
+      } else if (selectedProduct.id === 113 && globalSettings?.isNidPassSetApiActive) {
+        try {
+          const lines = orderData.split('\n');
+          const nid = lines[0]?.split(':')[1]?.trim() || '';
+          const dob = lines[1]?.split(':')[1]?.trim() || '';
+          const token = lines[2]?.split(':')[1]?.trim() || '';
+          const response = await axios.post('/api/service/nid-pass-set', {
+            nid,
+            dob,
+            token,
+            apiKey: (globalSettings.nidPassSetApiKey || '').trim(),
+            apiUrl: (globalSettings.nidPassSetApiUrl || '').trim(),
+            isTokenBased: globalSettings.isNidPassSetTokenBased,
+            tokenUrl: (globalSettings.nidPassSetTokenUrl || '').trim()
+          });
+          if (response.data.success && response.data.data?.pdfUrl) {
+            apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.pdfUrl)}`;
+            setSuccessLink(apiSuccessLink);
+          }
+        } catch (e) { console.error("NID User Pass Set API failed", e); }
       }
 
       // Check if it's Drive Link Mode first to bypass secure link generation
@@ -2865,23 +2891,42 @@ Mobile-
                                       method: 'POST',
                                       headers: { 'Content-Type': 'application/json' },
                                       body: JSON.stringify({ 
-                                        nid: photoNid,
-                                        dob: photoDob,
-                                        apiKey: globalSettings.serverCopyApiKey || 'mock-key' 
+                                        nid: photoNid.trim(),
+                                        dob: photoDob.trim(),
+                                        apiKey: (globalSettings.serverCopyApiKey || '').trim(),
+                                        apiUrl: (globalSettings.serverCopyApiUrl || '').trim(),
+                                        isTokenBased: globalSettings.isServerCopyTokenBased,
+                                        tokenUrl: (globalSettings.serverCopyTokenUrl || '').trim()
                                       })
                                     });
                                     
-                                    const result = await response.json();
+                                    const rawResponseText = await response.text();
+                                    let result: any = null;
+                                    try {
+                                      result = JSON.parse(rawResponseText);
+                                    } catch {
+                                      alert(`API Error (${response.status}): সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।`);
+                                      return;
+                                    }
                                     if (result.success) {
-                                      await handlePlacePremiumOrder(103, `NID: ${photoNid}\nDOB: ${photoDob}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`);
+                                      const pdfUrl = result.data?.pdfUrl || result.data?.documentUrl || (result.data?.result ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.result, null, 2))}` : '');
+                                      if (pdfUrl) {
+                                        setSuccessLink(pdfUrl);
+                                      }
+                                      const orderText = `NID: ${photoNid.trim()}\nDOB: ${photoDob.trim()}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`;
+                                      await handlePlacePremiumOrder(
+                                        103,
+                                        orderText,
+                                        pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : { status: 'completed' }
+                                      );
                                       setPhotoNid('');
                                       setPhotoDob('');
                                       alert('Server copy extracted successfully via API!');
                                     } else {
-                                      alert(`API Error: ${result.error}`);
+                                      alert(`API Error: ${result.error || 'Unknown error'}`);
                                     }
-                                  } catch (error) {
-                                    alert('Failed to connect to API');
+                                  } catch (error: any) {
+                                    alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
                                   } finally {
                                     setIsPlacingOrder(false);
                                   }
@@ -3542,45 +3587,267 @@ Mobile-
                            );
                         }
                         return (
-                          <div className="space-y-3">
-                            <label className="block text-xs font-extrabold uppercase tracking-wide text-slate-700">
-                              TAXPAYER IDENTIFICATION NUMBER (TIN) <span className="text-red-500">*</span>
-                            </label>
-                            <div className="flex flex-col sm:flex-row gap-3">
+                          <div className="space-y-4">
+                            <div className="space-y-2">
+                              <label className="block text-[11px] font-extrabold uppercase tracking-wide text-slate-700">
+                                TAXPAYER IDENTIFICATION NUMBER (TIN) <span className="text-red-500">*</span>
+                              </label>
                               <input 
                                 type="text" 
                                 value={tinCertInput || ''}
                                 onChange={(e) => setTinCertInput(e.target.value)}
                                 placeholder="e.g. 828652666683"
-                                className="flex-1 border border-slate-200 rounded-xl px-4 py-3 text-slate-800 bg-white focus:ring-2 focus:ring-orange-500 focus:border-orange-500 outline-none transition-all font-mono text-sm"
+                                className="w-full min-w-0 border border-slate-200 rounded-xl px-4 py-3 text-slate-800 bg-white focus:ring-2 focus:ring-orange-500 focus:border-orange-500 outline-none transition-all font-mono text-sm"
                               />
+                            </div>
+                            <button 
+                              onClick={async () => {
+                                const cleanTin = tinCertInput.trim();
+                                if (!cleanTin) {
+                                  alert('দয়া করে আপনার TIN নম্বর লিখুন।');
+                                  return;
+                                }
+                                if (globalSettings?.isTinCertApiActive) {
+                                  setIsPlacingOrder(true);
+                                  try {
+                                    const p112 = products.find(p => p.id === 112);
+                                    const price = calculatePrice(p112?.price || 50, p112);
+                                    if (userProfile.balance < price) {
+                                      alert('অপর্যাপ্ত ব্যালেন্স! দয়া করে রিচার্জ করুন।');
+                                      setIsPlacingOrder(false);
+                                      return;
+                                    }
+
+                                    const response = await fetch('/api/service/tin-certificate', {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ 
+                                        tin: cleanTin,
+                                        apiKey: (globalSettings.tinCertApiKey || '').trim(),
+                                        apiUrl: (globalSettings.tinCertApiUrl || '').trim(),
+                                        isTokenBased: globalSettings.isTinCertTokenBased,
+                                        tokenUrl: (globalSettings.tinCertTokenUrl || '').trim()
+                                      })
+                                    });
+
+                                    const rawResponseText = await response.text();
+                                    let result: any = null;
+                                    try {
+                                      result = JSON.parse(rawResponseText);
+                                    } catch {
+                                      alert(`API Error (${response.status}): সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।`);
+                                      return;
+                                    }
+                                    if (result.success) {
+                                      const pdfUrl = result.data?.pdfUrl || (result.data?.result ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.result, null, 2))}` : '');
+                                      if (pdfUrl) {
+                                        setSuccessLink(pdfUrl);
+                                      }
+                                      const orderText = `TIN Number: ${cleanTin}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`;
+                                      await handlePlacePremiumOrder(
+                                        112,
+                                        orderText,
+                                        pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : { status: 'completed' }
+                                      );
+                                      setTinCertInput('');
+                                      alert('TIN সার্টিফিকেট সফলভাবে সংগ্রহ করা হয়েছে!');
+                                    } else {
+                                      alert(`API Error: ${result.error || 'Unknown error'}`);
+                                    }
+                                  } catch (error: any) {
+                                    alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
+                                  } finally {
+                                    setIsPlacingOrder(false);
+                                  }
+                                } else {
+                                  const success = await handlePlacePremiumOrder(112, `TIN Number: ${cleanTin}`);
+                                  if (success) {
+                                    setTinCertInput('');
+                                  }
+                                }
+                              }}
+                              disabled={!tinCertInput.trim() || isPlacingOrder || !(products.find(p => p.id === 112)?.isActive ?? true) || globalSettings?.isTinCertMaintenance}
+                              className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-orange-500/20"
+                            >
+                              {isPlacingOrder ? (
+                                <Loader2 className="w-5 h-5 animate-spin" />
+                              ) : (
+                                <CloudDownload className="w-5 h-5" />
+                              )}
+                              Fetch TIN Data (৳{calculatePrice(products.find(p => p.id === 112)?.price || 50, products.find(p => p.id === 112))})
+                            </button>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  {/* NID User Pass Set Card */}
+                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative lg:col-span-2">
+                    {!(products.find(p => p.id === 113)?.isActive ?? true) && (
+                      <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
+                        <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
+                          <AlertTriangle className="w-6 h-6 text-amber-500" />
+                        </div>
+                        <h4 className="text-white font-bold text-lg">কাজ বন্ধ আছে</h4>
+                        <p className="text-slate-300 text-xs mt-1">এই সার্ভিসটি সাময়িকভাবে বন্ধ রাখা হয়েছে।</p>
+                      </div>
+                    )}
+                    <div className="p-6 border-b border-slate-200 flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-xl font-bold text-purple-600 flex items-center gap-2">
+                          <Lock className="w-6 h-6" />
+                          NID User Pass Set
+                        </h3>
+                        <p className="text-sm text-slate-500 mt-1">NID নম্বর, জন্ম তারিখ এবং Security Token দিয়ে ইউজার পাসওয়ার্ড সেট করুন।</p>
+                      </div>
+                      <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 whitespace-nowrap">
+                        ৳{calculatePrice(products.find(p => p.id === 113)?.price || 100, products.find(p => p.id === 113))}
+                      </span>
+                    </div>
+                    <div className="p-6 space-y-6">
+                      {(() => {
+                        const { status, order } = getServiceStatus(113);
+                        if (status === 'processing') {
+                          return (
+                            <div className="flex flex-col items-center justify-center p-8 text-center space-y-4 min-h-[200px]">
+                              <div className="relative">
+                                <div className="w-16 h-16 border-4 border-slate-100 border-t-purple-600 rounded-full animate-spin" />
+                                <Lock className="w-6 h-6 text-purple-600 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-pulse" />
+                              </div>
+                              <div className="space-y-2">
+                                <h4 className="text-lg font-bold text-slate-800 animate-pulse uppercase tracking-tight">অর্ডার যাচাই চলছে...</h4>
+                                <p className="text-xs text-slate-500 leading-relaxed font-medium">
+                                  আপনার NID User Pass Set অনুরোধটি প্রক্রিয়াধীন। <br />
+                                  দয়া করে কিছুক্ষণ অপেক্ষা করুন।
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        }
+                        if (status === 'completed' && order) {
+                           return (
+                             <div className="flex flex-col items-center justify-center p-8 text-center space-y-4 min-h-[200px] animate-in fade-in zoom-in duration-300">
+                                <div className="w-16 h-16 bg-purple-50 rounded-full flex items-center justify-center mb-2">
+                                  <CheckCircle2 className="w-8 h-8 text-purple-600" />
+                                </div>
+                                <div className="space-y-1">
+                                  <h4 className="text-lg font-bold text-slate-900 uppercase">সম্পন্ন হয়েছে!</h4>
+                                  <p className="text-xs text-slate-500 font-medium">আপনার NID User Pass Set অনুরোধ সফলভাবে সম্পন্ন হয়েছে।</p>
+                                </div>
+                                {order.resultFile && (
+                                  <button 
+                                    onClick={() => handleSecureDownload(order, 'resultFile')}
+                                    disabled={downloadingOrderId === order.id}
+                                    className="w-full max-w-sm flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-purple-500/20 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {downloadingOrderId === order.id ? (
+                                      <Loader2 className="w-5 h-5 animate-spin" />
+                                    ) : (
+                                      <Download className="w-5 h-5" />
+                                    )}
+                                    ফাইল / ফলাফল ডাউনলোড করুন
+                                  </button>
+                                )}
+                                {order.successLink && (
+                                  <button 
+                                    onClick={() => handleSecureDownload(order, 'successLink')}
+                                    disabled={downloadingOrderId === order.id}
+                                    className="w-full max-w-sm flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-purple-500/20 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {downloadingOrderId === order.id ? (
+                                      <Loader2 className="w-5 h-5 animate-spin" />
+                                    ) : (
+                                      <Download className="w-5 h-5" />
+                                    )}
+                                    ডাউনলোড করুন
+                                  </button>
+                                )}
+                                <button 
+                                  onClick={() => setDismissedCompletedServices(prev => [...prev, 113])}
+                                  className="text-xs font-bold text-slate-400 hover:text-purple-600 transition-colors pt-2 underline underline-offset-4"
+                                >
+                                  নতুন করে সাবমিট করুন
+                                </button>
+                              </div>
+                           );
+                        }
+                        return (
+                          <div className="space-y-5">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                              <div className="space-y-2">
+                                <label className="block text-xs font-bold text-slate-700">
+                                  NID Number (nid) <span className="text-red-500">*</span>
+                                </label>
+                                <input 
+                                  type="text" 
+                                  value={nidPassNid || ''}
+                                  onChange={(e) => setNidPassNid(e.target.value)}
+                                  placeholder="10 or 17 digit NID"
+                                  className="w-full border border-slate-200 rounded-xl px-4 py-3 text-slate-800 bg-white focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none transition-all text-sm"
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <label className="block text-xs font-bold text-slate-700">
+                                  Date of Birth (dob) <span className="text-red-500">*</span>
+                                </label>
+                                <input 
+                                  type="text" 
+                                  value={nidPassDob || ''}
+                                  onChange={(e) => setNidPassDob(e.target.value)}
+                                  placeholder="YYYY-MM-DD"
+                                  className="w-full border border-slate-200 rounded-xl px-4 py-3 text-slate-800 bg-white focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none transition-all text-sm"
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <label className="block text-xs font-bold text-slate-700">
+                                  Security Token (token) <span className="text-red-500">*</span>
+                                </label>
+                                <input 
+                                  type="text" 
+                                  value={nidPassToken || ''}
+                                  onChange={(e) => setNidPassToken(e.target.value)}
+                                  placeholder="Bearer / Session Token"
+                                  className="w-full border border-slate-200 rounded-xl px-4 py-3 text-slate-800 bg-white focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none transition-all text-sm"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-slate-100">
+                              <p className="text-xs font-bold text-slate-500">
+                                Wallet deduction: <span className="text-slate-800">৳{calculatePrice(products.find(p => p.id === 113)?.price || 100, products.find(p => p.id === 113))}</span>
+                              </p>
                               <button 
                                 onClick={async () => {
-                                  const cleanTin = tinCertInput.trim();
-                                  if (!cleanTin) {
-                                    alert('দয়া করে আপনার TIN নম্বর লিখুন।');
+                                  const cleanNid = nidPassNid.trim();
+                                  const cleanDob = nidPassDob.trim();
+                                  const cleanToken = nidPassToken.trim();
+                                  if (!cleanNid || !cleanDob || !cleanToken) {
+                                    alert('দয়া করে NID Number, Date of Birth এবং Security Token দিন।');
                                     return;
                                   }
-                                  if (globalSettings?.isTinCertApiActive) {
+                                  if (globalSettings?.isNidPassSetApiActive) {
                                     setIsPlacingOrder(true);
                                     try {
-                                      const p112 = products.find(p => p.id === 112);
-                                      const price = calculatePrice(p112?.price || 50, p112);
+                                      const p113 = products.find(p => p.id === 113);
+                                      const price = calculatePrice(p113?.price || 100, p113);
                                       if (userProfile.balance < price) {
                                         alert('অপর্যাপ্ত ব্যালেন্স! দয়া করে রিচার্জ করুন।');
                                         setIsPlacingOrder(false);
                                         return;
                                       }
 
-                                      const response = await fetch('/api/service/tin-certificate', {
+                                      const response = await fetch('/api/service/nid-pass-set', {
                                         method: 'POST',
                                         headers: { 'Content-Type': 'application/json' },
                                         body: JSON.stringify({ 
-                                          tin: cleanTin,
-                                          apiKey: (globalSettings.tinCertApiKey || '').trim(),
-                                          apiUrl: (globalSettings.tinCertApiUrl || '').trim(),
-                                          isTokenBased: globalSettings.isTinCertTokenBased,
-                                          tokenUrl: (globalSettings.tinCertTokenUrl || '').trim()
+                                          nid: cleanNid,
+                                          dob: cleanDob,
+                                          token: cleanToken,
+                                          apiKey: (globalSettings.nidPassSetApiKey || '').trim(),
+                                          apiUrl: (globalSettings.nidPassSetApiUrl || '').trim(),
+                                          isTokenBased: globalSettings.isNidPassSetTokenBased,
+                                          tokenUrl: (globalSettings.nidPassSetTokenUrl || '').trim()
                                         })
                                       });
 
@@ -3597,14 +3864,16 @@ Mobile-
                                         if (pdfUrl) {
                                           setSuccessLink(pdfUrl);
                                         }
-                                        const orderText = `TIN Number: ${cleanTin}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`;
+                                        const orderText = `NID: ${cleanNid}\nDOB: ${cleanDob}\nToken: ${cleanToken}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`;
                                         await handlePlacePremiumOrder(
-                                          112,
+                                          113,
                                           orderText,
                                           pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : { status: 'completed' }
                                         );
-                                        setTinCertInput('');
-                                        alert('TIN সার্টিফিকেট সফলভাবে সংগ্রহ করা হয়েছে!');
+                                        setNidPassNid('');
+                                        setNidPassDob('');
+                                        setNidPassToken('');
+                                        alert('NID User Pass Set সফলভাবে সম্পন্ন হয়েছে!');
                                       } else {
                                         alert(`API Error: ${result.error || 'Unknown error'}`);
                                       }
@@ -3614,21 +3883,23 @@ Mobile-
                                       setIsPlacingOrder(false);
                                     }
                                   } else {
-                                    const success = await handlePlacePremiumOrder(112, `TIN Number: ${cleanTin}`);
+                                    const success = await handlePlacePremiumOrder(113, `NID: ${cleanNid}\nDOB: ${cleanDob}\nToken: ${cleanToken}`);
                                     if (success) {
-                                      setTinCertInput('');
+                                      setNidPassNid('');
+                                      setNidPassDob('');
+                                      setNidPassToken('');
                                     }
                                   }
                                 }}
-                                disabled={!tinCertInput.trim() || isPlacingOrder || !(products.find(p => p.id === 112)?.isActive ?? true) || globalSettings?.isTinCertMaintenance}
-                                className="bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-orange-500/20 whitespace-nowrap"
+                                disabled={!nidPassNid.trim() || !nidPassDob.trim() || !nidPassToken.trim() || isPlacingOrder || !(products.find(p => p.id === 113)?.isActive ?? true) || globalSettings?.isNidPassSetMaintenance}
+                                className="bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-purple-500/20 whitespace-nowrap"
                               >
                                 {isPlacingOrder ? (
-                                  <Loader2 className="w-5 h-5 animate-spin" />
+                                  <Loader2 className="w-4 h-4 animate-spin" />
                                 ) : (
-                                  <CloudDownload className="w-5 h-5" />
+                                  <Play className="w-4 h-4 fill-current" />
                                 )}
-                                Fetch TIN Data
+                                Submit & Set Password
                               </button>
                             </div>
                           </div>

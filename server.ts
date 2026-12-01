@@ -550,6 +550,210 @@ export async function getApp() {
     }
   });
 
+  // Server Copy API
+  app.post("/api/service/server-copy", async (req, res) => {
+    const { nid, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
+    const trimmedNid = String(nid || "").trim();
+    const trimmedDob = String(dob || "").trim();
+
+    if (!trimmedNid || !trimmedDob) {
+      return res.status(400).json({ success: false, error: "NID এবং জন্ম তারিখ (DOB) প্রয়োজন।" });
+    }
+
+    let resolvedApiKey = String(apiKey || process.env.SERVER_COPY_API_KEY || "").trim();
+    let resolvedApiUrl = String(apiUrl || process.env.SERVER_COPY_API_URL || "").trim();
+    let resolvedTokenBased = Boolean(isTokenBased);
+    let resolvedTokenUrl = String(tokenUrl || "").trim();
+
+    if (!resolvedApiKey || !resolvedApiUrl) {
+      try {
+        const settingsSnap = await getDoc(doc(db, "settings", "general"));
+        if (settingsSnap.exists()) {
+          const settingsData = settingsSnap.data() as any;
+          if (!resolvedApiKey && settingsData?.serverCopyApiKey) {
+            resolvedApiKey = String(settingsData.serverCopyApiKey).trim();
+          }
+          if (!resolvedApiUrl && settingsData?.serverCopyApiUrl) {
+            resolvedApiUrl = String(settingsData.serverCopyApiUrl).trim();
+          }
+          if (!isTokenBased && settingsData?.isServerCopyTokenBased) {
+            resolvedTokenBased = Boolean(settingsData.isServerCopyTokenBased);
+          }
+          if (!resolvedTokenUrl && settingsData?.serverCopyTokenUrl) {
+            resolvedTokenUrl = String(settingsData.serverCopyTokenUrl).trim();
+          }
+        }
+      } catch (err) {
+        console.warn("Server Copy Firestore settings fallback failed:", err);
+      }
+    }
+
+    if (!resolvedApiUrl) {
+      return res.status(400).json({
+        success: false,
+        error: "Server Copy API Endpoint URL সেট করা নেই। Admin Panel থেকে Endpoint URL দিয়ে সেভ করুন।"
+      });
+    }
+
+    let targetUrl: URL;
+    try {
+      targetUrl = new URL(resolvedApiUrl);
+    } catch {
+      return res.status(400).json({ success: false, error: "Invalid Server Copy API Endpoint URL" });
+    }
+
+    let finalToken = resolvedApiKey;
+    if (!finalToken && !targetUrl.searchParams.has("key")) {
+      return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
+    }
+
+    if (resolvedTokenBased && resolvedTokenUrl && finalToken) {
+      const token = await getAccessToken("server-copy", resolvedTokenUrl, finalToken);
+      if (token) finalToken = token;
+      else return res.status(401).json({ success: false, error: "Failed to obtain access token" });
+    }
+
+    if (!resolvedTokenBased && !targetUrl.searchParams.has("key") && finalToken) {
+      targetUrl.searchParams.set("key", finalToken);
+    }
+    targetUrl.searchParams.set("nid", trimmedNid);
+    targetUrl.searchParams.set("dob", trimmedDob);
+
+    try {
+      const reqHeaders: Record<string, string> = { Accept: "application/json, application/pdf" };
+      if (resolvedTokenBased) {
+        reqHeaders["Authorization"] = `Bearer ${finalToken}`;
+      } else if (finalToken) {
+        reqHeaders["X-API-KEY"] = finalToken;
+      }
+
+      let apiRes = await axios.get(targetUrl.toString(), {
+        headers: reqHeaders,
+        responseType: "arraybuffer",
+        timeout: 45000,
+        validateStatus: () => true
+      });
+
+      if (apiRes.status === 405) {
+        apiRes = await axios.post(
+          resolvedApiUrl,
+          { nid: trimmedNid, dob: trimmedDob },
+          {
+            headers: { ...reqHeaders, "Content-Type": "application/json" },
+            responseType: "arraybuffer",
+            timeout: 45000,
+            validateStatus: () => true
+          }
+        );
+      }
+
+      const buffer = Buffer.from(apiRes.data);
+      const contentType = String(apiRes.headers["content-type"] || "").toLowerCase();
+      const isPdfBinary = contentType.includes("application/pdf") || buffer.subarray(0, 5).toString("utf8") === "%PDF-";
+
+      if (isPdfBinary) {
+        let pdfResultUrl = "";
+        if (process.env.VERCEL || buffer.length <= 750 * 1024) {
+          pdfResultUrl = `data:application/pdf;base64,${buffer.toString("base64")}`;
+        } else {
+          const fileName = `servercopy_${Date.now()}.pdf`;
+          fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+          pdfResultUrl = `/uploads/${fileName}`;
+        }
+        return res.json({
+          success: true,
+          data: {
+            message: "Server Copy PDF সফলভাবে পাওয়া গেছে!",
+            nid: trimmedNid,
+            dob: trimmedDob,
+            pdfUrl: pdfResultUrl,
+            documentUrl: pdfResultUrl
+          }
+        });
+      }
+
+      const rawText = buffer.toString("utf8").trim();
+      let parsedJson: any = null;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        return res.status(apiRes.status >= 400 ? apiRes.status : 502).json({
+          success: false,
+          error: rawText.slice(0, 300) || `Unexpected response (${apiRes.status})`
+        });
+      }
+
+      if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
+          success: false,
+          error: parsedJson?.message || parsedJson?.error || "Server Copy API returned an error",
+          details: parsedJson?.errors || undefined
+        });
+      }
+
+      const payload = parsedJson?.data ?? parsedJson;
+      let resolvedPdfUrl: string | null = null;
+      const candidate =
+        (typeof payload === "string" ? payload : null) ||
+        payload?.documentUrl ||
+        payload?.pdfUrl ||
+        payload?.pdf_url ||
+        payload?.download_url ||
+        payload?.downloadUrl ||
+        payload?.url ||
+        payload?.pdf ||
+        payload?.link ||
+        payload?.file ||
+        payload?.file_url ||
+        parsedJson?.documentUrl ||
+        parsedJson?.pdfUrl ||
+        parsedJson?.pdf_url ||
+        parsedJson?.download_url ||
+        parsedJson?.url ||
+        parsedJson?.pdf ||
+        null;
+
+      if (typeof candidate === "string" && candidate.trim()) {
+        const trimmed = candidate.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
+          resolvedPdfUrl = trimmed;
+        } else if (trimmed.startsWith("data:application/pdf;base64,") || trimmed.startsWith("JVBERi0")) {
+          const base64Data = trimmed.replace(/^data:application\/pdf;base64,/, "");
+          if (process.env.VERCEL || base64Data.length <= 900 * 1024) {
+            resolvedPdfUrl = `data:application/pdf;base64,${base64Data}`;
+          } else {
+            const fileName = `servercopy_${Date.now()}.pdf`;
+            fs.writeFileSync(path.join(uploadsDir, fileName), Buffer.from(base64Data, "base64"));
+            resolvedPdfUrl = `/uploads/${fileName}`;
+          }
+        }
+      }
+
+      if (!resolvedPdfUrl && payload && typeof payload === "object") {
+        const jsonStr = JSON.stringify(payload, null, 2);
+        resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
+      }
+
+      return res.json({
+        success: true,
+        data: {
+          message: parsedJson?.message || "Server Copy তথ্য সফলভাবে পাওয়া গেছে!",
+          nid: trimmedNid,
+          dob: trimmedDob,
+          pdfUrl: resolvedPdfUrl,
+          documentUrl: resolvedPdfUrl,
+          result: payload
+        }
+      });
+    } catch (error: any) {
+      console.error("Server Copy API Error:", error?.message || error);
+      return res.status(502).json({
+        success: false,
+        error: error?.message || "Failed to reach Server Copy API provider"
+      });
+    }
+  });
+
   // Auto NID API
   app.post("/api/service/auto-nid", async (req, res) => {
     const { nid, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
@@ -1179,6 +1383,220 @@ export async function getApp() {
       return res.status(502).json({
         success: false,
         error: error?.message || "Failed to reach TIN Certificate API provider"
+      });
+    }
+  });
+
+  // NID User Pass Set API
+  app.post("/api/service/nid-pass-set", async (req, res) => {
+    const { nid, dob, token: securityToken, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
+    const trimmedNid = String(nid || "").trim();
+    const trimmedDob = String(dob || "").trim();
+    const trimmedSecurityToken = String(securityToken || "").trim();
+
+    if (!trimmedNid || !trimmedDob || !trimmedSecurityToken) {
+      return res.status(400).json({
+        success: false,
+        error: "NID Number, Date of Birth (DOB), এবং Security Token প্রয়োজন।"
+      });
+    }
+
+    let resolvedApiKey = String(apiKey || process.env.NID_PASS_SET_API_KEY || "").trim();
+    let resolvedApiUrl = String(apiUrl || process.env.NID_PASS_SET_API_URL || "").trim();
+    let resolvedTokenBased = Boolean(isTokenBased);
+    let resolvedTokenUrl = String(tokenUrl || "").trim();
+
+    if (!resolvedApiKey || !resolvedApiUrl) {
+      try {
+        const settingsSnap = await getDoc(doc(db, "settings", "general"));
+        if (settingsSnap.exists()) {
+          const settingsData = settingsSnap.data() as any;
+          if (!resolvedApiKey && settingsData?.nidPassSetApiKey) {
+            resolvedApiKey = String(settingsData.nidPassSetApiKey).trim();
+          }
+          if (!resolvedApiUrl && settingsData?.nidPassSetApiUrl) {
+            resolvedApiUrl = String(settingsData.nidPassSetApiUrl).trim();
+          }
+          if (!isTokenBased && settingsData?.isNidPassSetTokenBased) {
+            resolvedTokenBased = Boolean(settingsData.isNidPassSetTokenBased);
+          }
+          if (!resolvedTokenUrl && settingsData?.nidPassSetTokenUrl) {
+            resolvedTokenUrl = String(settingsData.nidPassSetTokenUrl).trim();
+          }
+        }
+      } catch (err) {
+        console.warn("NID User Pass Set Firestore settings fallback failed:", err);
+      }
+    }
+
+    if (!resolvedApiUrl) {
+      return res.status(400).json({
+        success: false,
+        error: "NID User Pass Set API Endpoint URL সেট করা নেই। Admin Panel থেকে URL সেভ করুন।"
+      });
+    }
+
+    let targetUrl: URL;
+    try {
+      targetUrl = new URL(resolvedApiUrl);
+    } catch {
+      return res.status(400).json({ success: false, error: "Invalid NID User Pass Set API Endpoint URL" });
+    }
+
+    let finalToken = resolvedApiKey;
+    if (!finalToken && !targetUrl.searchParams.has("key")) {
+      return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
+    }
+
+    if (resolvedTokenBased && resolvedTokenUrl && finalToken) {
+      const authTok = await getAccessToken("nid-pass-set", resolvedTokenUrl, finalToken);
+      if (authTok) finalToken = authTok;
+      else return res.status(401).json({ success: false, error: "Failed to obtain access token" });
+    }
+
+    try {
+      const reqHeaders: Record<string, string> = {
+        Accept: "application/json, application/pdf",
+        "Content-Type": "application/json"
+      };
+      if (resolvedTokenBased) {
+        reqHeaders["Authorization"] = `Bearer ${finalToken}`;
+      } else if (finalToken) {
+        reqHeaders["X-API-KEY"] = finalToken;
+      }
+
+      const postUrl = new URL(targetUrl.toString());
+      if (!resolvedTokenBased && !postUrl.searchParams.has("key") && finalToken) {
+        postUrl.searchParams.set("key", finalToken);
+      }
+
+      let apiRes = await axios.post(
+        postUrl.toString(),
+        {
+          nid: trimmedNid,
+          dob: trimmedDob,
+          token: trimmedSecurityToken
+        },
+        {
+          headers: reqHeaders,
+          responseType: "arraybuffer",
+          timeout: 45000,
+          validateStatus: () => true
+        }
+      );
+
+      if (apiRes.status === 405) {
+        const getUrl = new URL(postUrl.toString());
+        getUrl.searchParams.set("nid", trimmedNid);
+        getUrl.searchParams.set("dob", trimmedDob);
+        getUrl.searchParams.set("token", trimmedSecurityToken);
+        apiRes = await axios.get(getUrl.toString(), {
+          headers: { Accept: "application/json, application/pdf", ...(resolvedTokenBased ? { Authorization: `Bearer ${finalToken}` } : finalToken ? { "X-API-KEY": finalToken } : {}) },
+          responseType: "arraybuffer",
+          timeout: 45000,
+          validateStatus: () => true
+        });
+      }
+
+      const buffer = Buffer.from(apiRes.data);
+      const contentType = String(apiRes.headers["content-type"] || "").toLowerCase();
+      const isPdfBinary = contentType.includes("application/pdf") || buffer.subarray(0, 5).toString("utf8") === "%PDF-";
+
+      if (isPdfBinary) {
+        let pdfResultUrl = "";
+        if (process.env.VERCEL || buffer.length <= 750 * 1024) {
+          pdfResultUrl = `data:application/pdf;base64,${buffer.toString("base64")}`;
+        } else {
+          const fileName = `nidpass_${Date.now()}.pdf`;
+          fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+          pdfResultUrl = `/uploads/${fileName}`;
+        }
+        return res.json({
+          success: true,
+          data: {
+            message: "NID User Pass Set সফল হয়েছে!",
+            nid: trimmedNid,
+            dob: trimmedDob,
+            pdfUrl: pdfResultUrl
+          }
+        });
+      }
+
+      const rawText = buffer.toString("utf8").trim();
+      let parsedJson: any = null;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        return res.status(apiRes.status >= 400 ? apiRes.status : 502).json({
+          success: false,
+          error: rawText.slice(0, 300) || `Unexpected response (${apiRes.status})`
+        });
+      }
+
+      if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
+          success: false,
+          error: parsedJson?.message || parsedJson?.error || "NID User Pass Set API returned an error",
+          details: parsedJson?.errors || undefined
+        });
+      }
+
+      const payload = parsedJson?.data ?? parsedJson;
+      let resolvedPdfUrl: string | null = null;
+      const candidate =
+        (typeof payload === "string" ? payload : null) ||
+        payload?.pdfUrl ||
+        payload?.pdf_url ||
+        payload?.download_url ||
+        payload?.downloadUrl ||
+        payload?.url ||
+        payload?.pdf ||
+        payload?.link ||
+        payload?.file ||
+        payload?.file_url ||
+        parsedJson?.pdfUrl ||
+        parsedJson?.pdf_url ||
+        parsedJson?.download_url ||
+        parsedJson?.url ||
+        parsedJson?.pdf ||
+        null;
+
+      if (typeof candidate === "string" && candidate.trim()) {
+        const trimmed = candidate.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
+          resolvedPdfUrl = trimmed;
+        } else if (trimmed.startsWith("data:application/pdf;base64,") || trimmed.startsWith("JVBERi0")) {
+          const base64Data = trimmed.replace(/^data:application\/pdf;base64,/, "");
+          if (process.env.VERCEL || base64Data.length <= 900 * 1024) {
+            resolvedPdfUrl = `data:application/pdf;base64,${base64Data}`;
+          } else {
+            const fileName = `nidpass_${Date.now()}.pdf`;
+            fs.writeFileSync(path.join(uploadsDir, fileName), Buffer.from(base64Data, "base64"));
+            resolvedPdfUrl = `/uploads/${fileName}`;
+          }
+        }
+      }
+
+      if (!resolvedPdfUrl && payload && typeof payload === "object") {
+        const jsonStr = JSON.stringify(payload, null, 2);
+        resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
+      }
+
+      return res.json({
+        success: true,
+        data: {
+          message: parsedJson?.message || "NID User Pass Set সফল হয়েছে!",
+          nid: trimmedNid,
+          dob: trimmedDob,
+          pdfUrl: resolvedPdfUrl,
+          result: payload
+        }
+      });
+    } catch (error: any) {
+      console.error("NID User Pass Set API Error:", error?.message || error);
+      return res.status(502).json({
+        success: false,
+        error: error?.message || "Failed to reach NID User Pass Set API provider"
       });
     }
   });

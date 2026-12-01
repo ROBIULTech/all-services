@@ -114,6 +114,7 @@ export interface GlobalSettings {
   infoVerifyApiKey?: string;
   isServerCopyApiActive?: boolean;
   serverCopyApiKey?: string;
+  serverCopyApiUrl?: string;
   isAutoNidApiActive?: boolean;
   autoNidApiKey?: string;
   autoNidApiUrl?: string;
@@ -163,6 +164,12 @@ export interface GlobalSettings {
   isTinCertTokenBased?: boolean;
   tinCertTokenUrl?: string;
   isTinCertMaintenance?: boolean;
+  isNidPassSetApiActive?: boolean;
+  nidPassSetApiKey?: string;
+  nidPassSetApiUrl?: string;
+  isNidPassSetTokenBased?: boolean;
+  nidPassSetTokenUrl?: string;
+  isNidPassSetMaintenance?: boolean;
   marqueeText?: string;
   categories?: string[];
   apkLink?: string;
