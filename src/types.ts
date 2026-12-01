@@ -102,6 +102,7 @@ export interface GlobalSettings {
   bkashNumber?: string;
   nagadNumber?: string;
   rocketNumber?: string;
+  minRechargeAmount?: number;
   whatsappGroupLink?: string;
   whatsappSupportNumber?: string;
   smsGatewayToken?: string;

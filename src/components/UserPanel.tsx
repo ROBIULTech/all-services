@@ -4980,7 +4980,9 @@ Mobile-
             )}
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center gap-3">
                   <Info className="w-5 h-5 text-amber-600 flex-shrink-0" />
-                  <p className="text-xs text-amber-700 font-medium">Minimum recharge amount is ৳100.</p>
+                  <p className="text-xs text-amber-700 font-medium">
+                    Minimum recharge amount is ৳{Number(globalSettings?.minRechargeAmount) > 0 ? Number(globalSettings?.minRechargeAmount) : 200}. (সর্বনিম্ন রিচার্জ ৳{Number(globalSettings?.minRechargeAmount) > 0 ? Number(globalSettings?.minRechargeAmount) : 200})
+                  </p>
                 </div>
               </div>
 
@@ -4989,7 +4991,8 @@ Mobile-
                   <label className="text-xs font-bold text-slate-500 uppercase ml-1">Amount</label>
                   <input 
                     type="number" 
-                    placeholder="Min 100৳" 
+                    min={Number(globalSettings?.minRechargeAmount) > 0 ? Number(globalSettings?.minRechargeAmount) : 200}
+                    placeholder={`Min ${Number(globalSettings?.minRechargeAmount) > 0 ? Number(globalSettings?.minRechargeAmount) : 200}৳`} 
                     value={rechargeData.amount || ''} 
                     onChange={(e) => setRechargeData({...rechargeData, amount: e.target.value})} 
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-indigo-500 outline-none text-slate-900" 
@@ -5020,9 +5023,10 @@ Mobile-
                 <button onClick={() => setShowRechargeModal(false)} className="flex-1 py-4 bg-slate-100 text-slate-600 rounded-2xl font-bold hover:bg-slate-200 transition-all">Cancel</button>
                 <button 
                   onClick={async () => {
+                    const minRecharge = Number(globalSettings?.minRechargeAmount) > 0 ? Number(globalSettings?.minRechargeAmount) : 200;
                     const amount = Number(rechargeData.amount);
-                    if (amount < 100 || !rechargeData.senderNumber || !rechargeData.trxID) {
-                      alert('Please enter valid amount (min 100৳), sender number, and transaction ID.');
+                    if (!Number.isFinite(amount) || amount < minRecharge || !rechargeData.senderNumber.trim() || !rechargeData.trxID.trim()) {
+                      alert(`অনুগ্রহ করে কমপক্ষে ৳${minRecharge} এবং সঠিক Sender Number ও Transaction ID দিন।`);
                       return;
                     }
                     await addDoc(collection(db, 'orders'), {

@@ -931,6 +931,7 @@ https://all-services-roan.vercel.app/`;
     bkashNumber: globalSettings?.bkashNumber || '',
     nagadNumber: globalSettings?.nagadNumber || '',
     rocketNumber: globalSettings?.rocketNumber || '',
+    minRechargeAmount: globalSettings?.minRechargeAmount ?? 200,
     whatsappGroupLink: globalSettings?.whatsappGroupLink || '',
     whatsappSupportNumber: globalSettings?.whatsappSupportNumber || '',
     smsGatewayToken: '',
@@ -1020,6 +1021,7 @@ https://all-services-roan.vercel.app/`;
         bkashNumber: globalSettings.bkashNumber || '',
         nagadNumber: globalSettings.nagadNumber || '',
         rocketNumber: globalSettings.rocketNumber || '',
+        minRechargeAmount: globalSettings.minRechargeAmount ?? 200,
         whatsappGroupLink: globalSettings.whatsappGroupLink || '',
         whatsappSupportNumber: globalSettings.whatsappSupportNumber || '',
         smsGatewayToken: '',
@@ -5043,6 +5045,38 @@ Data: ${order.data || "N/A"}`;
                       </div>
                     </div>
 
+                    <div className="p-4 bg-amber-50/70 rounded-xl border border-amber-200 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="text-sm font-bold text-slate-800">
+                          Minimum Recharge Amount (৳) / সর্বনিম্ন রিচার্জ (৳)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const cleanMin = Math.max(1, Number(premiumSettingsForm.minRechargeAmount) || 200);
+                            setPremiumSettingsForm(prev => ({ ...prev, minRechargeAmount: cleanMin }));
+                            await updateGlobalSettings({ minRechargeAmount: cleanMin });
+                            setSuccessMessage({ title: 'Success!', message: `সর্বনিম্ন রিচার্জ ৳${cleanMin} সেভ করা হয়েছে।` });
+                            setShowSuccess(true);
+                          }}
+                          className="px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold transition-all shadow-sm active:scale-95"
+                        >
+                          Save Min Recharge
+                        </button>
+                      </div>
+                      <input 
+                        type="number"
+                        min={1}
+                        value={premiumSettingsForm.minRechargeAmount ?? 200}
+                        onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, minRechargeAmount: Number(e.target.value) })}
+                        className="w-full px-4 py-2 bg-white border border-amber-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none transition-all"
+                        placeholder="200"
+                      />
+                      <p className="text-xs text-amber-800">
+                        ইউজার ব্যালেন্স রিচার্জ করার সময় সর্বনিম্ন কত টাকা রিচার্জ করতে হবে তা এখান থেকে নির্ধারণ করুন (ডিফল্ট: ৳200)।
+                      </p>
+                    </div>
+
                     {/* WhatsApp & Support Settings */}
                     <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-100 space-y-4">
                       <h4 className="font-bold text-emerald-900 flex items-center gap-2">
@@ -6255,6 +6289,7 @@ Data: ${order.data || "N/A"}`;
                             bkashNumber: premiumSettingsForm.bkashNumber,
                             nagadNumber: premiumSettingsForm.nagadNumber,
                             rocketNumber: premiumSettingsForm.rocketNumber,
+                            minRechargeAmount: Math.max(1, Number(premiumSettingsForm.minRechargeAmount) || 200),
                             whatsappGroupLink: premiumSettingsForm.whatsappGroupLink,
                             whatsappSupportNumber: premiumSettingsForm.whatsappSupportNumber,
                             smsGatewayToken: premiumSettingsForm.smsGatewayToken,

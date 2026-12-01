@@ -1666,47 +1666,47 @@ export async function getApp() {
     }
 
     try {
-      const reqHeaders: Record<string, string> = {
-        Accept: "application/json, application/pdf",
-        "Content-Type": "application/json"
-      };
+      const getUrl = new URL(targetUrl.toString());
+      if (!resolvedTokenBased && !getUrl.searchParams.has("key") && finalToken) {
+        getUrl.searchParams.set("key", finalToken);
+      }
+      getUrl.searchParams.set("nid", trimmedNid);
+      getUrl.searchParams.set("dob", trimmedDob);
+      getUrl.searchParams.set("token", trimmedSecurityToken);
+
+      const getHeaders: Record<string, string> = { Accept: "application/json, application/pdf" };
       if (resolvedTokenBased) {
-        reqHeaders["Authorization"] = `Bearer ${finalToken}`;
+        getHeaders["Authorization"] = `Bearer ${finalToken}`;
       } else if (finalToken) {
-        reqHeaders["X-API-KEY"] = finalToken;
+        getHeaders["X-API-KEY"] = finalToken;
       }
 
-      const postUrl = new URL(targetUrl.toString());
-      if (!resolvedTokenBased && !postUrl.searchParams.has("key") && finalToken) {
-        postUrl.searchParams.set("key", finalToken);
-      }
-
-      let apiRes = await axios.post(
-        postUrl.toString(),
-        {
-          nid: trimmedNid,
-          dob: trimmedDob,
-          token: trimmedSecurityToken
-        },
-        {
-          headers: reqHeaders,
-          responseType: "arraybuffer",
-          timeout: 45000,
-          validateStatus: () => true
-        }
-      );
+      let apiRes = await axios.get(getUrl.toString(), {
+        headers: getHeaders,
+        responseType: "arraybuffer",
+        timeout: 45000,
+        validateStatus: () => true
+      });
 
       if (apiRes.status === 405) {
-        const getUrl = new URL(postUrl.toString());
-        getUrl.searchParams.set("nid", trimmedNid);
-        getUrl.searchParams.set("dob", trimmedDob);
-        getUrl.searchParams.set("token", trimmedSecurityToken);
-        apiRes = await axios.get(getUrl.toString(), {
-          headers: { Accept: "application/json, application/pdf", ...(resolvedTokenBased ? { Authorization: `Bearer ${finalToken}` } : finalToken ? { "X-API-KEY": finalToken } : {}) },
-          responseType: "arraybuffer",
-          timeout: 45000,
-          validateStatus: () => true
-        });
+        const postUrl = new URL(targetUrl.toString());
+        if (!resolvedTokenBased && !postUrl.searchParams.has("key") && finalToken) {
+          postUrl.searchParams.set("key", finalToken);
+        }
+        apiRes = await axios.post(
+          postUrl.toString(),
+          {
+            nid: trimmedNid,
+            dob: trimmedDob,
+            token: trimmedSecurityToken
+          },
+          {
+            headers: { ...getHeaders, "Content-Type": "application/json" },
+            responseType: "arraybuffer",
+            timeout: 45000,
+            validateStatus: () => true
+          }
+        );
       }
 
       const buffer = Buffer.from(apiRes.data);
