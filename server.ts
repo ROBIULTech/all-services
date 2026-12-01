@@ -804,6 +804,49 @@ export async function getApp() {
     }
   });
 
+  // Voter List Download API
+  app.post("/api/service/voter-list", async (req, res) => {
+    const { areaName, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
+    
+    if (!areaName) return res.status(400).json({ success: false, error: "আসন বা ভোটার এলাকার নাম প্রয়োজন (Area name required)" });
+    if (!apiKey && !apiUrl) return res.status(401).json({ success: false, error: "API Key বা Endpoint URL সেট করা নেই" });
+    
+    let finalToken = apiKey;
+    if (isTokenBased && tokenUrl) {
+      console.log("Using token-based auth for Voter List Download");
+      const token = await getAccessToken("voter-list", tokenUrl, apiKey);
+      if (token) finalToken = token;
+      else return res.status(401).json({ success: false, error: "Failed to obtain access token" });
+    }
+
+    try {
+      console.log(`Calling Voter List API for area: ${areaName}`);
+      
+      const providerUrl = apiUrl || process.env.VOTER_LIST_API_URL || 'https://api.provider.com/v1/voter-list/download';
+      
+      const response = await axios.post(providerUrl, {
+        areaName,
+        seatName: areaName
+      }, {
+        headers: {
+          'Authorization': isTokenBased ? `Bearer ${finalToken}` : (finalToken?.startsWith('Bearer ') ? finalToken : `Bearer ${finalToken}`),
+          'X-API-KEY': !isTokenBased ? apiKey : undefined,
+          'Content-Type': 'application/json'
+        },
+        timeout: 25000
+      });
+
+      console.log('Voter List API Response:', response.data);
+      res.json({ success: true, data: response.data });
+    } catch (error: any) {
+      console.error("Voter List API Error:", error.response?.data || error.message);
+      res.status(500).json({ 
+        success: false, 
+        error: error.response?.data?.message || error.message || "Failed to fetch voter list via API" 
+      });
+    }
+  });
+
   // NID Verification API
   app.post("/api/verify-nid", async (req, res) => {
     const { nid, dob, useMock, porichoyApiKey } = req.body;

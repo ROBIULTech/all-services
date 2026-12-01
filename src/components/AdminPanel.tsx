@@ -966,6 +966,11 @@ https://all-services-roan.vercel.app/`;
     smartVoterApiKey: globalSettings?.smartVoterApiKey || '',
     isSmartVoterTokenBased: globalSettings?.isSmartVoterTokenBased ?? false,
     smartVoterTokenUrl: globalSettings?.smartVoterTokenUrl || '',
+    isVoterListApiActive: globalSettings?.isVoterListApiActive ?? false,
+    voterListApiKey: globalSettings?.voterListApiKey || '',
+    voterListApiUrl: globalSettings?.voterListApiUrl || '',
+    isVoterListTokenBased: globalSettings?.isVoterListTokenBased ?? false,
+    voterListTokenUrl: globalSettings?.voterListTokenUrl || '',
     telegramBotToken: globalSettings?.telegramBotToken || '',
     telegramChatId: globalSettings?.telegramChatId || '',
     whatsappNotifyNumber: globalSettings?.whatsappNotifyNumber || '',
@@ -1038,6 +1043,11 @@ https://all-services-roan.vercel.app/`;
         smartVoterApiKey: globalSettings.smartVoterApiKey || '',
         isSmartVoterTokenBased: globalSettings.isSmartVoterTokenBased ?? false,
         smartVoterTokenUrl: globalSettings.smartVoterTokenUrl || '',
+        isVoterListApiActive: globalSettings.isVoterListApiActive ?? false,
+        voterListApiKey: globalSettings.voterListApiKey || '',
+        voterListApiUrl: globalSettings.voterListApiUrl || '',
+        isVoterListTokenBased: globalSettings.isVoterListTokenBased ?? false,
+        voterListTokenUrl: globalSettings.voterListTokenUrl || '',
         telegramBotToken: globalSettings.telegramBotToken || '',
         telegramChatId: globalSettings.telegramChatId || '',
         whatsappNotifyNumber: globalSettings.whatsappNotifyNumber || '',
@@ -1647,8 +1657,8 @@ https://all-services-roan.vercel.app/`;
                         <option>Last 30 days</option>
                       </select>
                     </div>
-                    <div className="h-[300px] w-full">
-                      <ResponsiveContainer width="100%" height="100%">
+                    <div style={{ width: '100%', height: 300, minWidth: 200, minHeight: 300 }}>
+                      <ResponsiveContainer width="100%" height={300}>
                         <AreaChart data={salesData}>
                           <defs>
                             <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
@@ -5519,6 +5529,84 @@ Data: ${order.data || "N/A"}`;
                         )}
                       </div>
 
+                      {/* Voter List Download API Settings */}
+                      <div className="bg-white p-4 rounded-lg border border-slate-200 space-y-4">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <h5 className="font-bold text-slate-800">ভোটার লিস্ট ডাউনলোড (Voter List Download)</h5>
+                            <p className="text-[11px] text-slate-500">আসন বা ভোটার এলাকার নাম দিয়ে সরাসরি ভোটার লিস্ট PDF সংগ্রহ</p>
+                          </div>
+                          <div className="flex items-center gap-4">
+                            <label className="relative inline-flex items-center cursor-pointer" title="API Mode">
+                              <input 
+                                type="checkbox" 
+                                className="sr-only peer"
+                                checked={premiumSettingsForm.isVoterListApiActive}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, isVoterListApiActive: e.target.checked })}
+                              />
+                              <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-indigo-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                              <span className="ml-3 text-xs font-medium text-slate-700">
+                                {premiumSettingsForm.isVoterListApiActive ? 'API Mode' : 'Manual Mode'}
+                              </span>
+                            </label>
+                          </div>
+                        </div>
+                        {premiumSettingsForm.isVoterListApiActive && (
+                          <div className="space-y-4 pt-2 border-t border-slate-100">
+                            <div className="flex items-center justify-between p-2 bg-indigo-50 rounded-lg border border-indigo-100">
+                              <span className="text-xs font-bold text-indigo-700">Token Based Auth</span>
+                              <div 
+                                className={cn(
+                                  "w-10 h-5 rounded-full transition-all relative cursor-pointer",
+                                  premiumSettingsForm.isVoterListTokenBased ? "bg-indigo-600" : "bg-slate-300"
+                                )} 
+                                onClick={() => setPremiumSettingsForm(prev => ({ ...prev, isVoterListTokenBased: !prev.isVoterListTokenBased }))}
+                              >
+                                <div className={cn(
+                                  "absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all shadow-sm",
+                                  premiumSettingsForm.isVoterListTokenBased ? "left-5.5" : "left-0.5"
+                                )} />
+                              </div>
+                            </div>
+                            
+                            {premiumSettingsForm.isVoterListTokenBased && (
+                              <div className="space-y-2">
+                                <label className="text-sm font-medium text-slate-700">Token URL / Endpoint</label>
+                                <input 
+                                  type="text"
+                                  value={premiumSettingsForm.voterListTokenUrl || ''}
+                                  onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, voterListTokenUrl: e.target.value })}
+                                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-xs"
+                                  placeholder="https://api.provider.com/v1/voter-list/token"
+                                />
+                              </div>
+                            )}
+
+                            <div className="space-y-2">
+                              <label className="text-sm font-medium text-slate-700">API Endpoint URL</label>
+                              <input 
+                                type="text"
+                                value={premiumSettingsForm.voterListApiUrl || ''}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, voterListApiUrl: e.target.value })}
+                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-xs"
+                                placeholder="https://api.provider.com/v1/voter-list/download"
+                              />
+                            </div>
+
+                            <div className="space-y-2">
+                              <label className="text-sm font-medium text-slate-700">API Key / Secret Token</label>
+                              <input 
+                                type="password"
+                                value={premiumSettingsForm.voterListApiKey || ''}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, voterListApiKey: e.target.value })}
+                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-xs"
+                                placeholder="Enter API Key for Voter List Download"
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
 
                       <p className="text-[10px] text-orange-600 font-medium">
                         * When API Mode is ON, the system will automatically fetch results using the provided API Key. When OFF, orders will be placed manually for admins to process.
@@ -5836,6 +5924,11 @@ Data: ${order.data || "N/A"}`;
                             smartVoterApiKey: premiumSettingsForm.smartVoterApiKey,
                             isSmartVoterTokenBased: premiumSettingsForm.isSmartVoterTokenBased,
                             smartVoterTokenUrl: premiumSettingsForm.smartVoterTokenUrl,
+                            isVoterListApiActive: premiumSettingsForm.isVoterListApiActive,
+                            voterListApiKey: premiumSettingsForm.voterListApiKey,
+                            voterListApiUrl: premiumSettingsForm.voterListApiUrl,
+                            isVoterListTokenBased: premiumSettingsForm.isVoterListTokenBased,
+                            voterListTokenUrl: premiumSettingsForm.voterListTokenUrl,
                             telegramBotToken: premiumSettingsForm.telegramBotToken,
                             telegramChatId: premiumSettingsForm.telegramChatId,
                             whatsappNotifyNumber: premiumSettingsForm.whatsappNotifyNumber,

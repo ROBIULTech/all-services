@@ -151,6 +151,12 @@ export interface GlobalSettings {
   smartVoterApiKey?: string;
   isSmartVoterTokenBased?: boolean;
   smartVoterTokenUrl?: string;
+  isVoterListApiActive?: boolean;
+  voterListApiKey?: string;
+  voterListApiUrl?: string;
+  isVoterListTokenBased?: boolean;
+  voterListTokenUrl?: string;
+  isVoterListMaintenance?: boolean;
   marqueeText?: string;
   categories?: string[];
   apkLink?: string;
