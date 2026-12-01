@@ -1,7 +1,7 @@
 {
   "rewrites": [
     {
-      "source": "/api/((?!service/auto-nid).*)",
+      "source": "/api/((?!service/auto-nid|proxy-image).*)",
       "destination": "/api/index"
     },
     {

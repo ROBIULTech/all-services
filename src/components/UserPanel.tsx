@@ -68,6 +68,7 @@ import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import axios from 'axios';
 
 import { Logo } from './Logo';
+import { NidCardPreview, NidCardData, extractNidDataFromOrder, downloadNidCardPdf } from './NidCardPreview';
 
 interface UserPanelProps {
   userProfile: UserProfile;
@@ -148,6 +149,8 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
     title: string;
     isOneTime: boolean;
     isImage: boolean;
+    nidData?: NidCardData | null;
+    autoDownload?: boolean;
   } | null>(null);
 
   const themeColors = [
@@ -667,6 +670,26 @@ Mobile-
     if (!order || !order.id) return;
 
     try {
+      const nidData = extractNidDataFromOrder(order);
+      const targetUrlRaw = (type === 'successLink' ? (order.successLink || order.resultFile) : (order.resultFile || order.successLink)) || '';
+      const isActualPdf =
+        targetUrlRaw.startsWith('data:application/pdf') ||
+        /\.(pdf)(\?.*)?$/i.test(targetUrlRaw);
+
+      if (nidData && !isActualPdf) {
+        setPreviewModal({
+          order,
+          url: '',
+          title: order.serviceTitle || 'অটো এনআইডি কার্ড',
+          isOneTime: false,
+          isImage: false,
+          nidData,
+          autoDownload: type !== 'view'
+        });
+        setDownloadingOrderId(null);
+        return;
+      }
+
       if (type === 'view') {
         const targetUrl = order.resultFile || order.successLink || '';
         const driveId = extractGoogleDriveId(targetUrl);
@@ -685,14 +708,16 @@ Mobile-
           url: previewUrl,
           title: order.serviceTitle || 'ডকুমেন্ট প্রিভিউ',
           isOneTime: false,
-          isImage: Boolean(isBase64Img)
+          isImage: Boolean(isBase64Img),
+          nidData: null,
+          autoDownload: false
         });
         return;
       }
 
       setDownloadingOrderId(order.id);
 
-      const targetUrl = (type === 'successLink' ? (order.successLink || order.resultFile) : (order.resultFile || order.successLink)) || '';
+      const targetUrl = targetUrlRaw;
       if (!targetUrl) {
         alert('⚠️ ডাউনলোডের কোনো ফাইল বা লিংক পাওয়া যায়নি।');
         setDownloadingOrderId(null);
@@ -706,12 +731,14 @@ Mobile-
       }
       const orderSuffix = (order.id || '').replace(/[\\/:*?"<>|]/g, '_');
 
-      // 1. If Base64 Data URL, download directly in-browser
+      // 1. If Data URL, download directly in-browser
       if (targetUrl.startsWith('data:')) {
         let ext = 'pdf';
         if (targetUrl.startsWith('data:image/jpeg') || targetUrl.startsWith('data:image/jpg')) ext = 'jpg';
         else if (targetUrl.startsWith('data:image/png')) ext = 'png';
         else if (targetUrl.startsWith('data:image/webp')) ext = 'webp';
+        else if (targetUrl.startsWith('data:application/json')) ext = 'json';
+        else if (targetUrl.startsWith('data:text/plain')) ext = 'txt';
 
         const finalName = `${safeTitle}_${orderSuffix}.${ext}`;
         downloadBase64(targetUrl, finalName);
@@ -784,8 +811,10 @@ Mobile-
     } catch (err: any) {
       console.error('Error during secure download:', err);
       const targetUrl = order.resultFile || order.successLink || '';
-      if (targetUrl) {
+      if (targetUrl && !targetUrl.startsWith('data:')) {
         window.open(targetUrl, '_blank');
+      } else if (targetUrl && targetUrl.startsWith('data:')) {
+        downloadBase64(targetUrl, `document_${order.id || 'file'}.pdf`);
       } else {
         alert('⚠️ ফাইল ডাউনলোডে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।');
       }
@@ -1839,9 +1868,9 @@ Mobile-
                               <span className="text-sm font-bold text-emerald-600 tracking-tighter">৳{order.price}</span>
                             </td>
                             <td className="px-6 py-4 text-center">
-                              {(order.resultFile || order.successLink) ? (
+                              {(order.resultFile || order.successLink || extractNidDataFromOrder(order)) ? (
                                 <div className="flex items-center justify-center gap-2">
-                                  {order.resultFile && (
+                                  {(order.resultFile || extractNidDataFromOrder(order)) && (
                                     <>
                                       <button 
                                         onClick={() => handleSecureDownload(order, 'view')}
@@ -2005,9 +2034,9 @@ Mobile-
                               <span className="text-sm font-bold text-amber-600 tracking-tighter">৳{order.price}</span>
                             </td>
                             <td className="px-6 py-4 text-center">
-                              {(order.resultFile || order.successLink) ? (
+                              {(order.resultFile || order.successLink || extractNidDataFromOrder(order)) ? (
                                 <div className="flex items-center justify-center gap-2">
-                                  {order.resultFile && (
+                                  {(order.resultFile || extractNidDataFromOrder(order)) && (
                                     <>
                                       <button 
                                         onClick={() => handleSecureDownload(order, 'view')}
@@ -2887,6 +2916,7 @@ Mobile-
                           );
                         }
                         if (status === 'completed' && order) {
+                           const cardNidData = extractNidDataFromOrder(order);
                            return (
                              <div className="flex flex-col items-center justify-center p-8 text-center space-y-4 min-h-[280px] animate-in fade-in zoom-in duration-300">
                                 <div className="w-16 h-16 bg-purple-50 rounded-full flex items-center justify-center mb-2">
@@ -2896,8 +2926,17 @@ Mobile-
                                   <h4 className="text-lg font-bold text-slate-900 uppercase">কার্ড প্রস্তুত!</h4>
                                   <p className="text-xs text-slate-500 font-medium">আপনার এনআইডি ফাইলটি এখন ডাউনলোডের জন্য প্রস্তুত।</p>
                                 </div>
-                                {order.resultFile && (
+                                {(order.resultFile || cardNidData) && (
                                   <div className="flex flex-col w-full gap-2 mt-2">
+                                    {cardNidData && (
+                                      <button 
+                                        onClick={() => handleSecureDownload(order, 'view')}
+                                        className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-emerald-500/20 cursor-pointer"
+                                      >
+                                        <Eye className="w-5 h-5" />
+                                        কার্ড দেখুন ও প্রিন্ট করুন
+                                      </button>
+                                    )}
                                     <button 
                                       onClick={() => handleSecureDownload(order, 'resultFile')}
                                       disabled={downloadingOrderId === order.id}
@@ -2908,7 +2947,7 @@ Mobile-
                                       ) : (
                                         <Download className="w-5 h-5" />
             )}
-                                      ডাউনলোড করুন
+                                      {cardNidData ? 'মূল PDF ডাউনলোড করুন' : 'ডাউনলোড করুন'}
                                     </button>
                                   </div>
             )}
@@ -3014,15 +3053,50 @@ Mobile-
                                       return;
                                     }
                                     if (result.success) {
-                                      const pdfUrl = result.data?.pdfUrl;
+                                      const pdfUrl = result.data?.pdfUrl || (result.data?.result ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.result, null, 2))}` : '');
                                       if (pdfUrl) {
                                         setSuccessLink(pdfUrl);
                                       }
+                                      const orderText = `NID: ${autoNidNumber}\nDOB: ${autoNidDob}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`;
                                       await handlePlacePremiumOrder(
                                         104,
-                                        `NID: ${autoNidNumber}\nDOB: ${autoNidDob}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`,
-                                        pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : undefined
+                                        orderText,
+                                        pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : { status: 'completed' }
                                       );
+                                      const parsedNid = extractNidDataFromOrder({
+                                        id: 'new',
+                                        uid: userProfile.uid,
+                                        userEmail: userProfile.email,
+                                        serviceId: 104,
+                                        serviceTitle: 'অটো এনআইডি',
+                                        status: 'completed',
+                                        data: orderText,
+                                        resultFile: pdfUrl || undefined,
+                                        price: price,
+                                        createdAt: null
+                                      });
+                                      if (parsedNid) {
+                                        setPreviewModal({
+                                          order: {
+                                            id: `nid_${autoNidNumber}`,
+                                            uid: userProfile.uid,
+                                            userEmail: userProfile.email,
+                                            serviceId: 104,
+                                            serviceTitle: 'অটো এনআইডি',
+                                            status: 'completed',
+                                            data: orderText,
+                                            resultFile: pdfUrl || undefined,
+                                            price: price,
+                                            createdAt: null
+                                          },
+                                          url: '',
+                                          title: 'অটো এনআইডি কার্ড',
+                                          isOneTime: false,
+                                          isImage: false,
+                                          nidData: parsedNid,
+                                          autoDownload: false
+                                        });
+                                      }
                                       setAutoNidNumber('');
                                       setAutoNidDob('');
                                       alert('Auto NID generated successfully via API!');
@@ -4483,11 +4557,18 @@ Mobile-
               className="relative w-full max-w-4xl max-h-[92vh] bg-white rounded-3xl shadow-2xl flex flex-col overflow-hidden border border-slate-200 z-10"
             >
               {/* Header */}
-              <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/90">
+              <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3 bg-slate-50/90 no-print">
                 <div className="flex items-center gap-3 min-w-0">
                   {/* Left Side Prominent Download Icon Button */}
                   <button
-                    onClick={() => handleSecureDownload(previewModal.order, previewModal.order.resultFile ? 'resultFile' : 'successLink')}
+                    onClick={async () => {
+                      if (previewModal.nidData) {
+                        const el = document.getElementById('nid-card-container');
+                        if (el) await downloadNidCardPdf(el, previewModal.nidData.nationalId);
+                      } else {
+                        await handleSecureDownload(previewModal.order, previewModal.order.resultFile ? 'resultFile' : 'successLink');
+                      }
+                    }}
                     disabled={downloadingOrderId === previewModal.order.id}
                     className="h-11 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white flex items-center gap-2 flex-shrink-0 shadow-lg shadow-emerald-600/30 transition-all cursor-pointer group disabled:opacity-50"
 
@@ -4498,18 +4579,20 @@ Mobile-
                     ) : (
                       <Download className="w-5 h-5 group-hover:scale-110 transition-transform" />
             )}
-                    <span className="font-bold text-xs sm:text-sm">ডাউনলোড করুন</span>
+                    <span className="font-bold text-xs sm:text-sm">
+                      {previewModal.nidData ? 'PDF ডাউনলোড' : 'ডাউনলোড করুন'}
+                    </span>
                   </button>
 
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="font-bold text-slate-900 text-sm sm:text-base truncate">{previewModal.title}</h3>
                       <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
-                        ফাইল প্রিভিউ
+                        {previewModal.nidData ? 'অফিশিয়াল এনআইডি কার্ড' : 'ফাইল প্রিভিউ'}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-xs text-slate-500 hidden sm:inline">বাম পাশের সবুজ বাটনে ক্লিক করে মূল ফাইলটি ডাউনলোড করুন</span>
+                      <span className="text-xs text-slate-500 hidden sm:inline">বাম পাশের সবুজ বাটনে ক্লিক করে মূল PDF ডাউনলোড করুন</span>
                     </div>
                   </div>
                 </div>
@@ -4518,11 +4601,15 @@ Mobile-
                 <div className="flex items-center gap-2 flex-shrink-0">
                   <button
                     onClick={() => {
-                      const iframe = document.getElementById('preview-iframe') as HTMLIFrameElement;
-                      if (iframe && iframe.contentWindow) {
-                        iframe.contentWindow.print();
-                      } else {
+                      if (previewModal.nidData) {
                         window.print();
+                      } else {
+                        const iframe = document.getElementById('preview-iframe') as HTMLIFrameElement;
+                        if (iframe && iframe.contentWindow) {
+                          iframe.contentWindow.print();
+                        } else {
+                          window.print();
+                        }
                       }
                     }}
                     className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer"
@@ -4533,7 +4620,14 @@ Mobile-
                     <span className="hidden sm:inline">প্রিন্ট</span>
                   </button>
                   <button
-                    onClick={() => handleSecureDownload(previewModal.order, previewModal.order.resultFile ? 'resultFile' : 'successLink')}
+                    onClick={async () => {
+                      if (previewModal.nidData) {
+                        const el = document.getElementById('nid-card-container');
+                        if (el) await downloadNidCardPdf(el, previewModal.nidData.nationalId);
+                      } else {
+                        await handleSecureDownload(previewModal.order, previewModal.order.resultFile ? 'resultFile' : 'successLink');
+                      }
+                    }}
                     disabled={downloadingOrderId === previewModal.order.id}
                     className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shadow-md shadow-emerald-500/20 cursor-pointer disabled:opacity-50"
 
@@ -4558,18 +4652,27 @@ Mobile-
               </div>
 
               {/* Informational Guidance Banner */}
-              <div className="bg-emerald-50 border-b border-emerald-100 px-4 py-2 flex items-center justify-between gap-2 text-xs text-emerald-800">
+              <div className="bg-emerald-50 border-b border-emerald-100 px-4 py-2 flex items-center justify-between gap-2 text-xs text-emerald-800 no-print">
                 <div className="flex items-center gap-2">
                   <Download className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
                   <span>
-                    <strong>টিপস:</strong> কোনো &apos;index&apos; ফাইল ছাড়া সরাসরি মূল ফাইল (PDF/AI/ZIP) ডাউনলোড করতে উপরের বা বাম পাশের সবুজ বাটনে ক্লিক করুন।
+                    {previewModal.nidData ? (
+                      <><strong>টিপস:</strong> নিচের আসল এনআইডি কার্ডটি PDF হিসেবে সেভ করতে সবুজ <strong>&quot;মূল PDF ডাউনলোড করুন&quot;</strong> অথবা <strong>&quot;প্রিন্ট&quot;</strong> বাটনে ক্লিক করুন।</>
+                    ) : (
+                      <><strong>টিপস:</strong> কোনো &apos;index&apos; ফাইল ছাড়া সরাসরি মূল ফাইল (PDF/AI/ZIP) ডাউনলোড করতে উপরের বা বাম পাশের সবুজ বাটনে ক্লিক করুন।</>
+                    )}
                   </span>
                 </div>
               </div>
 
               {/* Content Body */}
               <div className="flex-1 p-3 sm:p-4 bg-slate-900/5 min-h-[500px] overflow-auto flex items-center justify-center relative">
-                {previewModal.isImage ? (
+                {previewModal.nidData ? (
+                  <NidCardPreview
+                    data={previewModal.nidData}
+                    autoDownload={previewModal.autoDownload}
+                  />
+                ) : previewModal.isImage ? (
                   <div className="relative max-h-[75vh] w-auto flex items-center justify-center">
                     {/* Floating Download Button on Top-Left */}
                     <div className="absolute top-3 left-3 z-30">

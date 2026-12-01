@@ -522,6 +522,34 @@ export async function getApp() {
     }
   });
 
+  // Image proxy for CORS-safe PDF/Canvas rendering of external NID photos/signatures
+  app.get("/api/proxy-image", async (req, res) => {
+    try {
+      const target = String(req.query.url || "").trim();
+      if (!target || (!target.startsWith("http://") && !target.startsWith("https://"))) {
+        return res.status(400).send("Invalid URL");
+      }
+      const upstream = await axios.get(target, {
+        responseType: "arraybuffer",
+        timeout: 12000,
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        },
+        validateStatus: () => true
+      });
+      if (upstream.status >= 400) {
+        return res.status(upstream.status).send("Upstream error");
+      }
+      const contentType = String(upstream.headers["content-type"] || "image/png");
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Content-Type", contentType);
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      return res.send(Buffer.from(upstream.data));
+    } catch (err: any) {
+      return res.status(502).send("Image proxy failed");
+    }
+  });
+
   // Auto NID API
   app.post("/api/service/auto-nid", async (req, res) => {
     const { nid, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;

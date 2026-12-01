@@ -101,21 +101,29 @@
     color: var(--color-slate-900);
   }
   @media print {
+    @page {
+      size: A4 portrait;
+      margin: 12mm;
+    }
     body * {
       visibility: hidden;
     }
     #nid-card-container, #nid-card-container * {
       visibility: visible;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
     }
     #nid-card-container {
-      position: absolute;
+      position: fixed;
       left: 0;
       top: 0;
       width: 100%;
+      background: #ffffff !important;
       display: flex !important;
-      flex-direction: column !important;
-      align-items: center !important;
-      gap: 20px !important;
+      flex-direction: row !important;
+      justify-content: center !important;
+      align-items: flex-start !important;
+      gap: 14px !important;
       padding: 0 !important;
       margin: 0 !important;
     }

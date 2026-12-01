@@ -135,16 +135,27 @@ export function getGoogleDriveDirectDownloadUrl(url: string): string {
 
 export function downloadBase64(dataUrl: string, filename: string): void {
   try {
-    const parts = dataUrl.split(',');
-    const mimeMatch = parts[0]?.match(/:(.*?);/);
+    const commaIdx = dataUrl.indexOf(',');
+    if (commaIdx === -1) return;
+    const header = dataUrl.slice(0, commaIdx);
+    const body = dataUrl.slice(commaIdx + 1);
+    const mimeMatch = header.match(/data:([^;,]+)/i);
     const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
-    const binaryStr = atob(parts[1] || '');
-    const len = binaryStr.length;
-    const bytes = new Uint8Array(len);
-    for (let i = 0; i < len; i++) {
-      bytes[i] = binaryStr.charCodeAt(i);
+
+    let blob: Blob;
+    if (header.includes(';base64')) {
+      const binaryStr = atob(body);
+      const len = binaryStr.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      blob = new Blob([bytes], { type: mime });
+    } else {
+      const decoded = decodeURIComponent(body);
+      blob = new Blob([decoded], { type: mime });
     }
-    const blob = new Blob([bytes], { type: mime });
+
     const blobUrl = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = blobUrl;
@@ -154,8 +165,8 @@ export function downloadBase64(dataUrl: string, filename: string): void {
     document.body.removeChild(link);
     setTimeout(() => window.URL.revokeObjectURL(blobUrl), 10000);
   } catch (err) {
-    console.error('Failed to download base64:', err);
-    window.open(dataUrl, '_blank');
+    console.error('Failed to download data URL:', err);
+    alert('⚠️ ফাইলটি ডাউনলোড করা যায়নি। অনুগ্রহ করে প্রিভিউ থেকে ডাউনলোড করুন।');
   }
 }
 
