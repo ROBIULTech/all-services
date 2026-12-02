@@ -43,15 +43,68 @@ async function fetchFirestoreConfig(): Promise<{ apiKey?: string; apiUrl?: strin
   }
 }
 
-export default async function handler(req: IncomingMessage & { method?: string; body?: any }, res: any) {
+function isSafeExternalPhotoUrl(rawUrl: string): URL | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host.startsWith("10.") ||
+      host.startsWith("192.168.") ||
+      host.startsWith("169.254.") ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export default async function handler(req: IncomingMessage & { method?: string; body?: any; url?: string }, res: any) {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
 
   if (req.method === "OPTIONS") {
     res.statusCode = 204;
     res.end();
     return;
+  }
+
+  if (req.method === "GET") {
+    try {
+      const reqUrl = new URL(req.url || "/", "http://localhost");
+      const rawPhotoUrl = reqUrl.searchParams.get("photoUrl") || "";
+      const safeUrl = isSafeExternalPhotoUrl(rawPhotoUrl);
+      if (!safeUrl) {
+        return sendJson(res, 400, { success: false, error: "Invalid photo URL" });
+      }
+      const imgRes = await fetch(safeUrl.toString());
+      if (!imgRes.ok) {
+        res.statusCode = imgRes.status;
+        res.end();
+        return;
+      }
+      const ct = String(imgRes.headers.get("content-type") || "image/jpeg").toLowerCase();
+      if (!ct.startsWith("image/")) {
+        return sendJson(res, 400, { success: false, error: "URL is not an image" });
+      }
+      const imgBuf = Buffer.from(await imgRes.arrayBuffer());
+      res.statusCode = 200;
+      res.setHeader("Content-Type", ct);
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      res.end(imgBuf);
+      return;
+    } catch {
+      res.statusCode = 502;
+      res.end();
+      return;
+    }
   }
 
   if (req.method !== "POST") {
@@ -192,6 +245,27 @@ export default async function handler(req: IncomingMessage & { method?: string; 
     }
 
     const payload = parsedJson?.data ?? parsedJson;
+    if (payload && typeof payload === "object" && !Array.isArray(payload) && !payload.photoDataUrl) {
+      const candidatePhoto = String(payload.photo || payload.image || payload.picture || "").trim();
+      const safePhotoUrl = isSafeExternalPhotoUrl(candidatePhoto);
+      if (safePhotoUrl) {
+        try {
+          const pRes = await fetch(safePhotoUrl.toString());
+          if (pRes.ok) {
+            const pCt = String(pRes.headers.get("content-type") || "image/jpeg").toLowerCase();
+            if (pCt.startsWith("image/")) {
+              const pBuf = Buffer.from(await pRes.arrayBuffer());
+              if (pBuf.length > 0 && pBuf.length <= 500 * 1024) {
+                payload.photoDataUrl = `data:${pCt};base64,${pBuf.toString("base64")}`;
+              }
+            }
+          }
+        } catch {
+          // fallback to proxy URL in client
+        }
+      }
+    }
+
     let resolvedPdfUrl: string | null = null;
     const candidate =
       (typeof payload === "string" ? payload : null) ||

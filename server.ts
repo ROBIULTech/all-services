@@ -550,6 +550,56 @@ export async function getApp() {
     }
   });
 
+  const isSafeExternalPhotoUrl = (rawUrl: string): URL | null => {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+      const host = parsed.hostname.toLowerCase();
+      if (
+        host === "localhost" ||
+        host === "127.0.0.1" ||
+        host === "::1" ||
+        host.startsWith("10.") ||
+        host.startsWith("192.168.") ||
+        host.startsWith("169.254.") ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+      ) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  };
+
+  app.get("/api/service/server-copy", async (req, res) => {
+    try {
+      const rawPhotoUrl = String(req.query.photoUrl || "");
+      const safeUrl = isSafeExternalPhotoUrl(rawPhotoUrl);
+      if (!safeUrl) {
+        return res.status(400).json({ success: false, error: "Invalid photo URL" });
+      }
+      const imgRes = await axios.get(safeUrl.toString(), {
+        responseType: "arraybuffer",
+        timeout: 15000,
+        validateStatus: () => true
+      });
+      if (imgRes.status < 200 || imgRes.status >= 300) {
+        return res.status(imgRes.status).end();
+      }
+      const ct = String(imgRes.headers["content-type"] || "image/jpeg").toLowerCase();
+      if (!ct.startsWith("image/")) {
+        return res.status(400).json({ success: false, error: "URL is not an image" });
+      }
+      res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Content-Type", ct);
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      return res.send(Buffer.from(imgRes.data));
+    } catch {
+      return res.status(502).end();
+    }
+  });
+
   // Server Copy API
   app.post("/api/service/server-copy", async (req, res) => {
     const { nid, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
@@ -692,6 +742,31 @@ export async function getApp() {
       }
 
       const payload = parsedJson?.data ?? parsedJson;
+      if (payload && typeof payload === "object" && !Array.isArray(payload) && !payload.photoDataUrl) {
+        const candidatePhoto = String(payload.photo || payload.image || payload.picture || "").trim();
+        const safePhotoUrl = isSafeExternalPhotoUrl(candidatePhoto);
+        if (safePhotoUrl) {
+          try {
+            const pRes = await axios.get(safePhotoUrl.toString(), {
+              responseType: "arraybuffer",
+              timeout: 12000,
+              validateStatus: () => true
+            });
+            if (pRes.status >= 200 && pRes.status < 300) {
+              const pCt = String(pRes.headers["content-type"] || "image/jpeg").toLowerCase();
+              if (pCt.startsWith("image/")) {
+                const pBuf = Buffer.from(pRes.data);
+                if (pBuf.length > 0 && pBuf.length <= 500 * 1024) {
+                  payload.photoDataUrl = `data:${pCt};base64,${pBuf.toString("base64")}`;
+                }
+              }
+            }
+          } catch {
+            // fallback to client photo proxy
+          }
+        }
+      }
+
       let resolvedPdfUrl: string | null = null;
       const candidate =
         (typeof payload === "string" ? payload : null) ||

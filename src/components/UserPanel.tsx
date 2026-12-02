@@ -73,6 +73,7 @@ import axios from 'axios';
 import { Logo } from './Logo';
 import { NidCardPreview, NidCardData, extractNidDataFromOrder, downloadNidCardPdf } from './NidCardPreview';
 import { TinCertificatePreview, TinCertificateData, extractTinDataFromOrder, downloadTinCertificatePdf } from './TinCertificatePreview';
+import { ServerCopyPreview, ServerCopyData, extractServerCopyDataFromOrder, downloadServerCopyPdf } from './ServerCopyPreview';
 
 const parseOrderDate = (val: any): Date | null => {
   if (!val) return null;
@@ -222,6 +223,7 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
     isImage: boolean;
     nidData?: NidCardData | null;
     tinData?: TinCertificateData | null;
+    serverCopyData?: ServerCopyData | null;
     autoDownload?: boolean;
   } | null>(null);
 
@@ -838,6 +840,24 @@ Mobile-
           isImage: false,
           nidData: null,
           tinData,
+          serverCopyData: null,
+          autoDownload: type !== 'view'
+        });
+        setDownloadingOrderId(null);
+        return;
+      }
+
+      const serverCopyData = extractServerCopyDataFromOrder(order);
+      if (serverCopyData && !isActualPdf) {
+        setPreviewModal({
+          order,
+          url: '',
+          title: order.serviceTitle || 'এনআইডি সার্ভার কপি',
+          isOneTime: false,
+          isImage: false,
+          nidData: null,
+          tinData: null,
+          serverCopyData,
           autoDownload: type !== 'view'
         });
         setDownloadingOrderId(null);
@@ -854,6 +874,7 @@ Mobile-
           isImage: false,
           nidData,
           tinData: null,
+          serverCopyData: null,
           autoDownload: type !== 'view'
         });
         setDownloadingOrderId(null);
@@ -880,6 +901,8 @@ Mobile-
           isOneTime: false,
           isImage: Boolean(isBase64Img),
           nidData: null,
+          tinData: null,
+          serverCopyData: null,
           autoDownload: false
         });
         return;
@@ -3024,6 +3047,7 @@ Mobile-
                           );
                         }
                         if (status === 'completed' && order) {
+                           const cardServerCopyData = extractServerCopyDataFromOrder(order);
                            return (
                              <div className="flex flex-col items-center justify-center p-8 text-center space-y-4 min-h-[280px] animate-in fade-in zoom-in duration-300">
                                 <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mb-2">
@@ -3031,10 +3055,19 @@ Mobile-
                                 </div>
                                 <div className="space-y-1">
                                   <h4 className="text-lg font-bold text-slate-900 uppercase">তথ্য পাওয়া গেছে!</h4>
-                                  <p className="text-xs text-slate-500 font-medium">আপনার ফাইলটি এখন ডাউনলোডের জন্য প্রস্তুত।</p>
+                                  <p className="text-xs text-slate-500 font-medium">আপনার সার্ভার কপি ফাইলটি এখন প্রিভিউ ও ডাউনলোডের জন্য প্রস্তুত।</p>
                                 </div>
-                                {order.resultFile && (
+                                {(order.resultFile || cardServerCopyData) && (
                                   <div className="flex flex-col w-full gap-2 mt-2">
+                                    {cardServerCopyData && (
+                                      <button 
+                                        onClick={() => handleSecureDownload(order, 'view')}
+                                        className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-emerald-500/20 cursor-pointer"
+                                      >
+                                        <Eye className="w-5 h-5" />
+                                        সার্ভার কপি দেখুন ও প্রিন্ট করুন
+                                      </button>
+                                    )}
                                     <button 
                                       onClick={() => handleSecureDownload(order, 'resultFile')}
                                       disabled={downloadingOrderId === order.id}
@@ -3045,7 +3078,7 @@ Mobile-
                                       ) : (
                                         <Download className="w-5 h-5" />
             )}
-                                      ফাইল ডাউনলোড করুন
+                                      {cardServerCopyData ? 'মূল PDF ডাউনলোড করুন' : 'ফাইল ডাউনলোড করুন'}
                                     </button>
                                   </div>
             )}
@@ -3158,15 +3191,41 @@ Mobile-
                                       if (pdfUrl) {
                                         setSuccessLink(pdfUrl);
                                       }
-                                      const orderText = `NID: ${photoNid.trim()}\nDOB: ${photoDob.trim()}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`;
-                                      await handlePlacePremiumOrder(
+                                      const safeSummaryData = stripLargeStrings(result.data);
+                                      const orderText = `NID: ${photoNid.trim()}\nDOB: ${photoDob.trim()}\n\nAPI Result:\n${JSON.stringify(safeSummaryData, null, 2)}`;
+                                      const createdOrderId = await handlePlacePremiumOrder(
                                         103,
                                         orderText,
                                         pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : { status: 'completed' }
                                       );
+                                      const scOrderObj: Order = {
+                                        id: typeof createdOrderId === 'string' ? createdOrderId : `sc_${photoNid.trim()}`,
+                                        uid: userProfile.uid,
+                                        userEmail: userProfile.email,
+                                        serviceId: 103,
+                                        serviceTitle: 'তথ্য খুঁজুন / সার্ভার কপি',
+                                        status: 'completed',
+                                        data: orderText,
+                                        resultFile: pdfUrl || undefined,
+                                        price: price,
+                                        createdAt: null
+                                      };
+                                      const parsedServerCopy = extractServerCopyDataFromOrder(scOrderObj);
+                                      if (parsedServerCopy && !pdfUrl.startsWith('data:application/pdf')) {
+                                        setPreviewModal({
+                                          order: scOrderObj,
+                                          url: '',
+                                          title: 'এনআইডি সার্ভার কপি',
+                                          isOneTime: false,
+                                          isImage: false,
+                                          nidData: null,
+                                          tinData: null,
+                                          serverCopyData: parsedServerCopy,
+                                          autoDownload: false
+                                        });
+                                      }
                                       setPhotoNid('');
                                       setPhotoDob('');
-                                      alert('Server copy extracted successfully via API!');
                                     } else {
                                       alert(`API Error: ${result.error || 'Unknown error'}`);
                                     }
@@ -5543,6 +5602,9 @@ Mobile-
                       } else if (previewModal.tinData) {
                         const el = document.getElementById('tin-certificate-container');
                         if (el) await downloadTinCertificatePdf(el, previewModal.tinData.tin);
+                      } else if (previewModal.serverCopyData) {
+                        const el = document.getElementById('server-copy-container');
+                        if (el) await downloadServerCopyPdf(el, previewModal.serverCopyData.nationalId);
                       } else {
                         await handleSecureDownload(previewModal.order, previewModal.order.resultFile ? 'resultFile' : 'successLink');
                       }
@@ -5558,7 +5620,7 @@ Mobile-
                       <Download className="w-5 h-5 group-hover:scale-110 transition-transform" />
             )}
                     <span className="font-bold text-xs sm:text-sm">
-                      {(previewModal.nidData || previewModal.tinData) ? 'PDF ডাউনলোড' : 'ডাউনলোড করুন'}
+                      {(previewModal.nidData || previewModal.tinData || previewModal.serverCopyData) ? 'PDF ডাউনলোড' : 'ডাউনলোড করুন'}
                     </span>
                   </button>
 
@@ -5566,7 +5628,7 @@ Mobile-
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="font-bold text-slate-900 text-sm sm:text-base truncate">{previewModal.title}</h3>
                       <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
-                        {previewModal.nidData ? 'অফিশিয়াল এনআইডি কার্ড' : previewModal.tinData ? 'অফিশিয়াল ই-টিন সার্টিফিকেট' : 'ফাইল প্রিভিউ'}
+                        {previewModal.nidData ? 'অফিশিয়াল এনআইডি কার্ড' : previewModal.tinData ? 'অফিশিয়াল ই-টিন সার্টিফিকেট' : previewModal.serverCopyData ? 'অফিশিয়াল সার্ভার কপি' : 'ফাইল প্রিভিউ'}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 mt-0.5">
@@ -5593,7 +5655,7 @@ Mobile-
                   )}
                   <button
                     onClick={() => {
-                      if (previewModal.nidData || previewModal.tinData) {
+                      if (previewModal.nidData || previewModal.tinData || previewModal.serverCopyData) {
                         window.print();
                       } else {
                         const iframe = document.getElementById('preview-iframe') as HTMLIFrameElement;
@@ -5619,6 +5681,9 @@ Mobile-
                       } else if (previewModal.tinData) {
                         const el = document.getElementById('tin-certificate-container');
                         if (el) await downloadTinCertificatePdf(el, previewModal.tinData.tin);
+                      } else if (previewModal.serverCopyData) {
+                        const el = document.getElementById('server-copy-container');
+                        if (el) await downloadServerCopyPdf(el, previewModal.serverCopyData.nationalId);
                       } else {
                         await handleSecureDownload(previewModal.order, previewModal.order.resultFile ? 'resultFile' : 'successLink');
                       }
@@ -5658,6 +5723,8 @@ Mobile-
                       <><strong>টিপস:</strong> নিচের আসল এনআইডি কার্ডটি PDF হিসেবে সেভ করতে সবুজ <strong>&quot;মূল PDF ডাউনলোড করুন&quot;</strong> অথবা <strong>&quot;প্রিন্ট&quot;</strong> বাটনে ক্লিক করুন।</>
                     ) : previewModal.tinData ? (
                       <><strong>টিপস:</strong> নিচের অফিশিয়াল টিন (TIN) সার্টিফিকেটটি PDF হিসেবে সেভ করতে সবুজ <strong>&quot;মূল PDF ডাউনলোড করুন&quot;</strong> অথবা <strong>&quot;প্রিন্ট&quot;</strong> বাটনে ক্লিক করুন।</>
+                    ) : previewModal.serverCopyData ? (
+                      <><strong>টিপস:</strong> নিচের এনআইডি সার্ভার কপিটি PDF হিসেবে সেভ করতে সবুজ <strong>&quot;মূল PDF ডাউনলোড করুন&quot;</strong> অথবা <strong>&quot;প্রিন্ট&quot;</strong> বাটনে ক্লিক করুন।</>
                     ) : (
                       <><strong>টিপস:</strong> কোনো &apos;index&apos; ফাইল ছাড়া সরাসরি মূল ফাইল (PDF/AI/ZIP) ডাউনলোড করতে উপরের বা বাম পাশের সবুজ বাটনে ক্লিক করুন।</>
                     )}
@@ -5781,6 +5848,11 @@ Mobile-
                 ) : previewModal.tinData ? (
                   <TinCertificatePreview
                     data={previewModal.tinData}
+                    autoDownload={previewModal.autoDownload}
+                  />
+                ) : previewModal.serverCopyData ? (
+                  <ServerCopyPreview
+                    data={previewModal.serverCopyData}
                     autoDownload={previewModal.autoDownload}
                   />
                 ) : previewModal.isImage ? (

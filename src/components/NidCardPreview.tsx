@@ -37,6 +37,18 @@ function normalizeNidPayload(raw: any): NidCardData | null {
   if (!hasExplicitNid && (candidate.TIN || candidate.tin || candidate.taxZone || candidate.taxCircle || candidate.zoneAddress)) {
     return null;
   }
+  const hasServerCopyOnlyFields = Boolean(
+    candidate.voterNo ||
+      candidate.voter_no ||
+      candidate.voterArea ||
+      candidate.voter_area ||
+      candidate.birthDay ||
+      candidate.birth_day ||
+      (candidate.age && !candidate.name && !candidate.father)
+  );
+  if (hasServerCopyOnlyFields) {
+    return null;
+  }
   const hasNidFields = Boolean(
     hasExplicitNid ||
       candidate.name ||
@@ -68,7 +80,14 @@ function normalizeNidPayload(raw: any): NidCardData | null {
 
 export function extractNidDataFromOrder(order?: Order | null): NidCardData | null {
   if (!order) return null;
-  if (order.serviceId === 112 || order.serviceId === 111 || order.serviceId === 113 || order.serviceId === 102) {
+  if (
+    order.serviceId === 103 ||
+    order.serviceId === 112 ||
+    order.serviceId === 111 ||
+    order.serviceId === 113 ||
+    order.serviceId === 102 ||
+    /সার্ভার\s*কপি|server\s*copy|ছবি\s*বের\s*করুন/i.test(order.serviceTitle || '')
+  ) {
     return null;
   }
 
