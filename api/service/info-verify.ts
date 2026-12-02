@@ -135,6 +135,9 @@ export default async function handler(req: IncomingMessage & { method?: string; 
     if (trimmedNumber && !targetUrl.searchParams.has("number")) {
       targetUrl.searchParams.set("number", trimmedNumber);
     }
+    if (trimmedNumber && trimmedNumber !== effectivePhone && /^\d{10,17}$/.test(trimmedNumber) && !targetUrl.searchParams.has("nid")) {
+      targetUrl.searchParams.set("nid", trimmedNumber);
+    }
     if (trimmedDob && !targetUrl.searchParams.has("dob")) {
       targetUrl.searchParams.set("dob", trimmedDob);
     }
