@@ -513,7 +513,8 @@ export const ServerCopyPreview: React.FC<ServerCopyPreviewProps> = ({
                   width: '100%',
                   height: '86px',
                   position: 'relative',
-                  zIndex: 2
+                  zIndex: 2,
+                  fontFamily: 'Arial, Helvetica, sans-serif'
                 }}
               >
                 <div
@@ -557,9 +558,10 @@ export const ServerCopyPreview: React.FC<ServerCopyPreviewProps> = ({
             <div
               style={{
                 position: 'relative',
-                padding: '9px 16px 10px',
+                padding: '9px 16px 11px',
                 borderBottom: '1px solid #f1f5f9',
-                backgroundColor: '#ffffff'
+                backgroundColor: '#ffffff',
+                fontFamily: 'Arial, Helvetica, sans-serif'
               }}
             >
               {/* Home Button on Top Right */}
@@ -567,84 +569,80 @@ export const ServerCopyPreview: React.FC<ServerCopyPreviewProps> = ({
                 style={{
                   position: 'absolute',
                   right: '10px',
-                  top: '7px',
-                  display: 'table',
-                  height: '24px',
+                  top: '8px',
+                  display: 'inline-block',
                   background: 'linear-gradient(180deg, #1a8cff 0%, #0066cc 100%)',
                   borderRadius: '3px',
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.12)'
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.12)',
+                  padding: '4px 11px 6px',
+                  color: '#ffffff',
+                  fontSize: '11.5px',
+                  fontWeight: 500,
+                  lineHeight: '14px'
                 }}
               >
-                <span
-                  style={{
-                    display: 'table-cell',
-                    verticalAlign: 'middle',
-                    padding: '0 10px',
-                    color: '#ffffff',
-                    fontSize: '11.5px',
-                    fontWeight: 500,
-                    lineHeight: 1
-                  }}
-                >
-                  Home
-                </span>
+                Home
               </div>
 
               <div style={{ textAlign: 'center' }}>
-                <div style={{ color: '#ec008c', fontSize: '13px', fontWeight: 500, lineHeight: 1.2 }}>
+                <div style={{ color: '#ec008c', fontSize: '13px', fontWeight: 500, lineHeight: '16px' }}>
                   Select Your Search Category
                 </div>
 
                 {/* Radio Group */}
-                <table
+                <div
                   style={{
+                    display: 'inline-block',
                     margin: '4px auto 0',
-                    borderCollapse: 'collapse',
                     textAlign: 'left'
                   }}
                 >
-                  <tbody>
-                    <tr>
-                      <td style={{ padding: '1px 5px 1px 0', verticalAlign: 'middle' }}>
-                        <svg width="12" height="12" viewBox="0 0 12 12" style={{ display: 'block' }}>
-                          <circle cx="6" cy="6" r="5" fill="#ffffff" stroke="#1d6fe5" strokeWidth="1.4" />
-                          <circle cx="6" cy="6" r="2.7" fill="#1d6fe5" />
-                        </svg>
-                      </td>
-                      <td
-                        style={{
-                          padding: '1px 0',
-                          verticalAlign: 'middle',
-                          fontSize: '11.5px',
-                          fontWeight: 700,
-                          color: '#15803d',
-                          lineHeight: 1.25
-                        }}
-                      >
-                        Search By NID / Voter No.
-                      </td>
-                    </tr>
-                    <tr>
-                      <td style={{ padding: '2px 5px 1px 0', verticalAlign: 'middle' }}>
-                        <svg width="12" height="12" viewBox="0 0 12 12" style={{ display: 'block' }}>
-                          <circle cx="6" cy="6" r="5" fill="#ffffff" stroke="#9ca3af" strokeWidth="1.2" />
-                        </svg>
-                      </td>
-                      <td
-                        style={{
-                          padding: '2px 0 1px',
-                          verticalAlign: 'middle',
-                          fontSize: '11.5px',
-                          fontWeight: 500,
-                          color: '#1d70d8',
-                          lineHeight: 1.25
-                        }}
-                      >
-                        Search By Form No.
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                  <div style={{ lineHeight: '16px', marginBottom: '2px' }}>
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 12 12"
+                      style={{ display: 'inline-block', verticalAlign: 'middle', marginRight: '6px', marginTop: '-1px' }}
+                    >
+                      <circle cx="6" cy="6" r="5" fill="#ffffff" stroke="#1d6fe5" strokeWidth="1.4" />
+                      <circle cx="6" cy="6" r="2.7" fill="#1d6fe5" />
+                    </svg>
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        verticalAlign: 'middle',
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        color: '#15803d',
+                        lineHeight: '14px'
+                      }}
+                    >
+                      Search By NID / Voter No.
+                    </span>
+                  </div>
+                  <div style={{ lineHeight: '16px' }}>
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 12 12"
+                      style={{ display: 'inline-block', verticalAlign: 'middle', marginRight: '6px', marginTop: '-1px' }}
+                    >
+                      <circle cx="6" cy="6" r="5" fill="#ffffff" stroke="#9ca3af" strokeWidth="1.2" />
+                    </svg>
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        verticalAlign: 'middle',
+                        fontSize: '11.5px',
+                        fontWeight: 500,
+                        color: '#1d70d8',
+                        lineHeight: '14px'
+                      }}
+                    >
+                      Search By Form No.
+                    </span>
+                  </div>
+                </div>
 
                 <div
                   style={{
@@ -656,61 +654,55 @@ export const ServerCopyPreview: React.FC<ServerCopyPreviewProps> = ({
                 />
 
                 {/* Input + Submit Row */}
-                <table
-                  style={{
-                    margin: '0 auto',
-                    borderCollapse: 'separate',
-                    borderSpacing: '8px 0'
-                  }}
-                >
-                  <tbody>
-                    <tr>
-                      <td
-                        style={{
-                          color: '#ef4444',
-                          fontSize: '11.5px',
-                          fontWeight: 500,
-                          verticalAlign: 'middle',
-                          lineHeight: 1
-                        }}
-                      >
-                        NID or Voter No*
-                      </td>
-                      <td
-                        style={{
-                          width: '122px',
-                          height: '24px',
-                          border: '1px solid #d1d5db',
-                          borderRadius: '3px',
-                          backgroundColor: '#ffffff',
-                          padding: '0 7px',
-                          verticalAlign: 'middle',
-                          textAlign: 'left',
-                          fontSize: '11px',
-                          color: '#9ca3af',
-                          lineHeight: 1
-                        }}
-                      >
-                        NID
-                      </td>
-                      <td
-                        style={{
-                          height: '24px',
-                          background: 'linear-gradient(180deg, #32b358 0%, #1c8b3c 100%)',
-                          borderRadius: '3px',
-                          padding: '0 10px',
-                          verticalAlign: 'middle',
-                          color: '#ffffff',
-                          fontSize: '11.5px',
-                          fontWeight: 500,
-                          lineHeight: 1
-                        }}
-                      >
-                        Submit
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                <div style={{ textAlign: 'center', lineHeight: '24px' }}>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      verticalAlign: 'middle',
+                      color: '#ef4444',
+                      fontSize: '11.5px',
+                      fontWeight: 500,
+                      lineHeight: '14px',
+                      marginRight: '8px'
+                    }}
+                  >
+                    NID or Voter No*
+                  </span>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      verticalAlign: 'middle',
+                      width: '124px',
+                      border: '1px solid #d1d5db',
+                      borderRadius: '3px',
+                      backgroundColor: '#ffffff',
+                      padding: '3.5px 7px 5.5px',
+                      textAlign: 'left',
+                      fontSize: '11px',
+                      color: '#9ca3af',
+                      lineHeight: '14px',
+                      marginRight: '8px',
+                      boxSizing: 'border-box'
+                    }}
+                  >
+                    NID
+                  </span>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      verticalAlign: 'middle',
+                      background: 'linear-gradient(180deg, #32b358 0%, #1c8b3c 100%)',
+                      borderRadius: '3px',
+                      padding: '4px 11px 6px',
+                      color: '#ffffff',
+                      fontSize: '11.5px',
+                      fontWeight: 500,
+                      lineHeight: '14px'
+                    }}
+                  >
+                    Submit
+                  </span>
+                </div>
               </div>
             </div>
 
