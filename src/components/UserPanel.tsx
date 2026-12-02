@@ -72,6 +72,7 @@ import axios from 'axios';
 
 import { Logo } from './Logo';
 import { NidCardPreview, NidCardData, extractNidDataFromOrder, downloadNidCardPdf } from './NidCardPreview';
+import { TinCertificatePreview, TinCertificateData, extractTinDataFromOrder, downloadTinCertificatePdf } from './TinCertificatePreview';
 
 const parseOrderDate = (val: any): Date | null => {
   if (!val) return null;
@@ -220,6 +221,7 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
     isOneTime: boolean;
     isImage: boolean;
     nidData?: NidCardData | null;
+    tinData?: TinCertificateData | null;
     autoDownload?: boolean;
   } | null>(null);
 
@@ -821,12 +823,28 @@ Mobile-
     if (!order || !order.id) return;
 
     try {
-      const nidData = extractNidDataFromOrder(order);
       const targetUrlRaw = (type === 'successLink' ? (order.successLink || order.resultFile) : (order.resultFile || order.successLink)) || '';
       const isActualPdf =
         targetUrlRaw.startsWith('data:application/pdf') ||
         /\.(pdf)(\?.*)?$/i.test(targetUrlRaw);
 
+      const tinData = extractTinDataFromOrder(order);
+      if (tinData && !isActualPdf) {
+        setPreviewModal({
+          order,
+          url: '',
+          title: order.serviceTitle || 'টিন সার্টিফিকেট (TIN)',
+          isOneTime: false,
+          isImage: false,
+          nidData: null,
+          tinData,
+          autoDownload: type !== 'view'
+        });
+        setDownloadingOrderId(null);
+        return;
+      }
+
+      const nidData = extractNidDataFromOrder(order);
       if (nidData && !isActualPdf) {
         setPreviewModal({
           order,
@@ -835,6 +853,7 @@ Mobile-
           isOneTime: false,
           isImage: false,
           nidData,
+          tinData: null,
           autoDownload: type !== 'view'
         });
         setDownloadingOrderId(null);
@@ -2084,9 +2103,9 @@ Mobile-
                               <span className="text-sm font-bold text-emerald-600 tracking-tighter">৳{order.price}</span>
                             </td>
                             <td className="px-6 py-4 text-center">
-                              {(order.resultFile || order.successLink || extractNidDataFromOrder(order)) ? (
+                              {(order.resultFile || order.successLink || extractNidDataFromOrder(order) || extractTinDataFromOrder(order)) ? (
                                 <div className="flex items-center justify-center gap-2">
-                                  {(order.resultFile || extractNidDataFromOrder(order)) && (
+                                  {(order.resultFile || extractNidDataFromOrder(order) || extractTinDataFromOrder(order)) && (
                                     <>
                                       <button 
                                         onClick={() => handleSecureDownload(order, 'view')}
@@ -2250,9 +2269,9 @@ Mobile-
                               <span className="text-sm font-bold text-amber-600 tracking-tighter">৳{order.price}</span>
                             </td>
                             <td className="px-6 py-4 text-center">
-                              {(order.resultFile || order.successLink || extractNidDataFromOrder(order)) ? (
+                              {(order.resultFile || order.successLink || extractNidDataFromOrder(order) || extractTinDataFromOrder(order)) ? (
                                 <div className="flex items-center justify-center gap-2">
-                                  {(order.resultFile || extractNidDataFromOrder(order)) && (
+                                  {(order.resultFile || extractNidDataFromOrder(order) || extractTinDataFromOrder(order)) && (
                                     <>
                                       <button 
                                         onClick={() => handleSecureDownload(order, 'view')}
@@ -3867,11 +3886,36 @@ Mobile-
                                       }
                                       const safeSummaryData = stripLargeStrings(result.data);
                                       const orderText = `TIN Number: ${cleanTin}\n\nAPI Result:\n${JSON.stringify(safeSummaryData, null, 2)}`;
-                                      await handlePlacePremiumOrder(
+                                      const createdOrderId = await handlePlacePremiumOrder(
                                         112,
                                         orderText,
                                         pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : { status: 'completed' }
                                       );
+                                      const tinOrderObj: Order = {
+                                        id: typeof createdOrderId === 'string' ? createdOrderId : `tin_${cleanTin}`,
+                                        uid: userProfile.uid,
+                                        userEmail: userProfile.email,
+                                        serviceId: 112,
+                                        serviceTitle: 'টিন সার্টিফিকেট (TIN)',
+                                        status: 'completed',
+                                        data: orderText,
+                                        resultFile: pdfUrl || undefined,
+                                        price: price,
+                                        createdAt: null
+                                      };
+                                      const parsedTin = extractTinDataFromOrder(tinOrderObj);
+                                      if (parsedTin && !pdfUrl.startsWith('data:application/pdf')) {
+                                        setPreviewModal({
+                                          order: tinOrderObj,
+                                          url: '',
+                                          title: 'টিন সার্টিফিকেট (TIN)',
+                                          isOneTime: false,
+                                          isImage: false,
+                                          nidData: null,
+                                          tinData: parsedTin,
+                                          autoDownload: false
+                                        });
+                                      }
                                       setTinCertInput('');
                                     } else {
                                       alert(`API Error: ${result.error || 'Unknown error'}`);
@@ -5496,6 +5540,9 @@ Mobile-
                       if (previewModal.nidData) {
                         const el = document.getElementById('nid-card-container');
                         if (el) await downloadNidCardPdf(el, previewModal.nidData.nationalId);
+                      } else if (previewModal.tinData) {
+                        const el = document.getElementById('tin-certificate-container');
+                        if (el) await downloadTinCertificatePdf(el, previewModal.tinData.tin);
                       } else {
                         await handleSecureDownload(previewModal.order, previewModal.order.resultFile ? 'resultFile' : 'successLink');
                       }
@@ -5511,7 +5558,7 @@ Mobile-
                       <Download className="w-5 h-5 group-hover:scale-110 transition-transform" />
             )}
                     <span className="font-bold text-xs sm:text-sm">
-                      {previewModal.nidData ? 'PDF ডাউনলোড' : 'ডাউনলোড করুন'}
+                      {(previewModal.nidData || previewModal.tinData) ? 'PDF ডাউনলোড' : 'ডাউনলোড করুন'}
                     </span>
                   </button>
 
@@ -5519,7 +5566,7 @@ Mobile-
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="font-bold text-slate-900 text-sm sm:text-base truncate">{previewModal.title}</h3>
                       <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
-                        {previewModal.nidData ? 'অফিশিয়াল এনআইডি কার্ড' : 'ফাইল প্রিভিউ'}
+                        {previewModal.nidData ? 'অফিশিয়াল এনআইডি কার্ড' : previewModal.tinData ? 'অফিশিয়াল ই-টিন সার্টিফিকেট' : 'ফাইল প্রিভিউ'}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 mt-0.5">
@@ -5546,7 +5593,7 @@ Mobile-
                   )}
                   <button
                     onClick={() => {
-                      if (previewModal.nidData) {
+                      if (previewModal.nidData || previewModal.tinData) {
                         window.print();
                       } else {
                         const iframe = document.getElementById('preview-iframe') as HTMLIFrameElement;
@@ -5569,6 +5616,9 @@ Mobile-
                       if (previewModal.nidData) {
                         const el = document.getElementById('nid-card-container');
                         if (el) await downloadNidCardPdf(el, previewModal.nidData.nationalId);
+                      } else if (previewModal.tinData) {
+                        const el = document.getElementById('tin-certificate-container');
+                        if (el) await downloadTinCertificatePdf(el, previewModal.tinData.tin);
                       } else {
                         await handleSecureDownload(previewModal.order, previewModal.order.resultFile ? 'resultFile' : 'successLink');
                       }
@@ -5606,6 +5656,8 @@ Mobile-
                   <span>
                     {previewModal.nidData ? (
                       <><strong>টিপস:</strong> নিচের আসল এনআইডি কার্ডটি PDF হিসেবে সেভ করতে সবুজ <strong>&quot;মূল PDF ডাউনলোড করুন&quot;</strong> অথবা <strong>&quot;প্রিন্ট&quot;</strong> বাটনে ক্লিক করুন।</>
+                    ) : previewModal.tinData ? (
+                      <><strong>টিপস:</strong> নিচের অফিশিয়াল টিন (TIN) সার্টিফিকেটটি PDF হিসেবে সেভ করতে সবুজ <strong>&quot;মূল PDF ডাউনলোড করুন&quot;</strong> অথবা <strong>&quot;প্রিন্ট&quot;</strong> বাটনে ক্লিক করুন।</>
                     ) : (
                       <><strong>টিপস:</strong> কোনো &apos;index&apos; ফাইল ছাড়া সরাসরি মূল ফাইল (PDF/AI/ZIP) ডাউনলোড করতে উপরের বা বাম পাশের সবুজ বাটনে ক্লিক করুন।</>
                     )}
@@ -5724,6 +5776,11 @@ Mobile-
                 {previewModal.nidData ? (
                   <NidCardPreview
                     data={previewModal.nidData}
+                    autoDownload={previewModal.autoDownload}
+                  />
+                ) : previewModal.tinData ? (
+                  <TinCertificatePreview
+                    data={previewModal.tinData}
                     autoDownload={previewModal.autoDownload}
                   />
                 ) : previewModal.isImage ? (

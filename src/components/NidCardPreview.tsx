@@ -33,10 +33,12 @@ function normalizeNidPayload(raw: any): NidCardData | null {
     raw;
 
   if (!candidate || typeof candidate !== 'object') return null;
+  const hasExplicitNid = Boolean(candidate.nationalId || candidate.nid || candidate.pin);
+  if (!hasExplicitNid && (candidate.TIN || candidate.tin || candidate.taxZone || candidate.taxCircle || candidate.zoneAddress)) {
+    return null;
+  }
   const hasNidFields = Boolean(
-    candidate.nationalId ||
-      candidate.nid ||
-      candidate.pin ||
+    hasExplicitNid ||
       candidate.name ||
       candidate.nameEn ||
       candidate.nidAddressLine
@@ -66,6 +68,9 @@ function normalizeNidPayload(raw: any): NidCardData | null {
 
 export function extractNidDataFromOrder(order?: Order | null): NidCardData | null {
   if (!order) return null;
+  if (order.serviceId === 112 || order.serviceId === 111 || order.serviceId === 113 || order.serviceId === 102) {
+    return null;
+  }
 
   // 1. Check resultFile if it's a JSON data URL
   if (order.resultFile && order.resultFile.startsWith('data:application/json')) {
