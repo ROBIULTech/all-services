@@ -420,95 +420,135 @@ export const ServerCopyPreview: React.FC<ServerCopyPreviewProps> = ({
               style={{
                 position: 'relative',
                 height: '86px',
-                background: 'linear-gradient(180deg, #565d4f 0%, #7d8575 45%, #3d4338 100%)',
-                borderBottom: '3px solid #6b8e23',
-                display: 'flex',
-                alignItems: 'center',
-                padding: '0 24px 0 116px',
-                overflow: 'hidden'
+                background: 'linear-gradient(180deg, #98a392 0%, #6d7768 48%, #343b30 100%)',
+                overflow: 'hidden',
+                width: '100%'
               }}
             >
-              {/* Curved white left accent behind seal */}
+              {/* Curved silver-sage left oval accent behind EC emblem */}
               <div
                 style={{
                   position: 'absolute',
-                  left: '-28px',
-                  top: '-18px',
-                  width: '132px',
-                  height: '122px',
-                  borderRadius: '0 60% 60% 0',
-                  backgroundColor: '#f1f5f9',
-                  boxShadow: 'inset -3px 0 6px rgba(0,0,0,0.18)'
+                  left: '-38px',
+                  top: '-24px',
+                  width: '154px',
+                  height: '134px',
+                  borderRadius: '50%',
+                  background: 'radial-gradient(circle at 45% 48%, #eff3ee 0%, #cbd3c8 62%, #8e988a 100%)',
+                  boxShadow: '3px 0 8px rgba(0,0,0,0.45)',
+                  zIndex: 1
                 }}
               />
 
-              {/* Circular Bangladesh Election Commission Emblem */}
+              {/* Official Bangladesh Election Commission Emblem (Ballot Box + Green Wreath + Ribbon) */}
               <div
                 style={{
                   position: 'absolute',
                   left: '16px',
-                  top: '8px',
-                  width: '70px',
-                  height: '70px',
+                  top: '9px',
+                  width: '72px',
+                  height: '68px',
                   zIndex: 2
                 }}
               >
-                <svg viewBox="0 0 100 100" width="70" height="70">
-                  <circle cx="50" cy="50" r="47" fill="#ffffff" stroke="#166534" strokeWidth="3" />
-                  <circle cx="50" cy="50" r="39" fill="none" stroke="#15803d" strokeWidth="1.5" />
-                  <circle cx="50" cy="50" r="29" fill="#dc2626" />
-                  {/* Stylized Bangladesh map silhouette inside emblem */}
-                  <path
-                    d="M47 30 L53 31 L56 36 L60 39 L58 45 L62 50 L58 55 L56 61 L59 68 L55 70 L53 63 L49 60 L45 64 L41 60 L43 53 L39 48 L41 41 L44 37 Z"
-                    fill="#ffffff"
-                  />
-                  {/* Ballot box / small emblem accent */}
-                  <rect x="44" y="45" width="10" height="8" rx="1" fill="#166534" opacity="0.85" />
-                  <text
-                    x="50"
-                    y="19"
-                    textAnchor="middle"
-                    fontSize="8.5"
-                    fontWeight="700"
-                    fill="#14532d"
-                  >
-                    নির্বাচন কমিশন
+                <svg viewBox="0 0 120 112" width="72" height="68">
+                  {/* Left Green Leaf Wreath */}
+                  <g fill="#15803d" stroke="#0f5c2b" strokeWidth="0.6">
+                    <path d="M27 72 C20 62, 18 46, 23 32 C26 24, 32 18, 37 15 C32 23, 27 33, 27 46 C27 57, 30 66, 35 74 Z" />
+                    <ellipse cx="22" cy="58" rx="4.2" ry="7.5" transform="rotate(-32 22 58)" />
+                    <ellipse cx="20" cy="46" rx="4" ry="7.2" transform="rotate(-14 20 46)" />
+                    <ellipse cx="22" cy="34" rx="3.8" ry="7" transform="rotate(8 22 34)" />
+                    <ellipse cx="28" cy="24" rx="3.5" ry="6.5" transform="rotate(30 28 24)" />
+                    <ellipse cx="36" cy="17" rx="3.2" ry="5.5" transform="rotate(52 36 17)" />
+                    <ellipse cx="27" cy="68" rx="4.2" ry="7" transform="rotate(-50 27 68)" />
+                  </g>
+
+                  {/* Right Green Leaf Wreath */}
+                  <g fill="#15803d" stroke="#0f5c2b" strokeWidth="0.6">
+                    <path d="M93 72 C100 62, 102 46, 97 32 C94 24, 88 18, 83 15 C88 23, 93 33, 93 46 C93 57, 90 66, 85 74 Z" />
+                    <ellipse cx="98" cy="58" rx="4.2" ry="7.5" transform="rotate(32 98 58)" />
+                    <ellipse cx="100" cy="46" rx="4" ry="7.2" transform="rotate(14 100 46)" />
+                    <ellipse cx="98" cy="34" rx="3.8" ry="7" transform="rotate(-8 98 34)" />
+                    <ellipse cx="92" cy="24" rx="3.5" ry="6.5" transform="rotate(-30 92 24)" />
+                    <ellipse cx="84" cy="17" rx="3.2" ry="5.5" transform="rotate(-52 84 17)" />
+                    <ellipse cx="93" cy="68" rx="4.2" ry="7" transform="rotate(50 93 68)" />
+                  </g>
+
+                  {/* Red 3D Isometric Ballot Box */}
+                  {/* Top Lid */}
+                  <polygon points="60,26 83,35 60,44 37,35" fill="#f87171" stroke="#b91c1c" strokeWidth="1" />
+                  {/* Ballot Slot on Top */}
+                  <polygon points="54,32.5 66,37 64,38.2 52,33.7" fill="#ffffff" />
+                  {/* Front-Left Side */}
+                  <polygon points="37,35 60,44 60,72 37,62" fill="#dc2626" stroke="#991b1b" strokeWidth="0.8" />
+                  {/* Front-Right Side */}
+                  <polygon points="60,44 83,35 83,62 60,72" fill="#ef4444" stroke="#991b1b" strokeWidth="0.8" />
+                  {/* Characters on Box Sides */}
+                  <text x="48.5" y="57" textAnchor="middle" fontSize="11" fontWeight="700" fill="#fee2e2">
+                    নি
                   </text>
-                  <text
-                    x="50"
-                    y="90"
-                    textAnchor="middle"
-                    fontSize="9"
-                    fontWeight="700"
+                  <text x="71.5" y="57" textAnchor="middle" fontSize="11" fontWeight="700" fill="#fee2e2">
+                    ক
+                  </text>
+
+                  {/* Bottom Curved Green Ribbon Banner */}
+                  <path
+                    d="M32 76 Q60 88 88 76 L91 87 Q60 99 29 87 Z"
                     fill="#14532d"
-                  >
+                    stroke="#052e16"
+                    strokeWidth="0.8"
+                  />
+                  <path d="M29 80 L35 78 L33 88 L26 89 Z" fill="#166534" />
+                  <path d="M91 80 L85 78 L87 88 L94 89 Z" fill="#166534" />
+                  <text x="60" y="88.5" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#dcfce7">
                     বাংলাদেশ
                   </text>
                 </svg>
               </div>
 
-              <div style={{ position: 'relative', zIndex: 2 }}>
+              {/* Centered Header Titles */}
+              <div
+                style={{
+                  display: 'table',
+                  width: '100%',
+                  height: '86px',
+                  position: 'relative',
+                  zIndex: 2
+                }}
+              >
                 <div
                   style={{
-                    color: '#ffffff',
-                    fontSize: '21px',
-                    fontWeight: 700,
-                    lineHeight: 1.2,
-                    textShadow: '0 1px 3px rgba(0,0,0,0.45)'
+                    display: 'table-cell',
+                    verticalAlign: 'middle',
+                    textAlign: 'center',
+                    paddingLeft: '82px',
+                    paddingRight: '20px'
                   }}
                 >
-                  Bangladesh Election Commission
-                </div>
-                <div
-                  style={{
-                    color: '#fde047',
-                    fontSize: '14.5px',
-                    fontWeight: 600,
-                    marginTop: '3px',
-                    textShadow: '0 1px 2px rgba(0,0,0,0.45)'
-                  }}
-                >
-                  National Identity Registration Wing (NIDW)
+                  <div
+                    style={{
+                      color: '#ffffff',
+                      fontSize: '21.5px',
+                      fontWeight: 700,
+                      lineHeight: 1.2,
+                      textShadow: '0 1px 4px rgba(0,0,0,0.65)',
+                      letterSpacing: '0.1px'
+                    }}
+                  >
+                    Bangladesh Election Commission
+                  </div>
+                  <div
+                    style={{
+                      color: '#facc15',
+                      fontSize: '15px',
+                      fontWeight: 600,
+                      marginTop: '3px',
+                      lineHeight: 1.2,
+                      textShadow: '0 1px 2px rgba(0,0,0,0.6)'
+                    }}
+                  >
+                    National Identity Registration Wing (NIDW)
+                  </div>
                 </div>
               </div>
             </div>
@@ -517,119 +557,160 @@ export const ServerCopyPreview: React.FC<ServerCopyPreviewProps> = ({
             <div
               style={{
                 position: 'relative',
-                padding: '10px 20px 12px',
-                borderBottom: '1px solid #f1f5f9'
+                padding: '9px 16px 10px',
+                borderBottom: '1px solid #f1f5f9',
+                backgroundColor: '#ffffff'
               }}
             >
+              {/* Home Button on Top Right */}
               <div
                 style={{
                   position: 'absolute',
-                  right: '18px',
-                  top: '8px',
-                  backgroundColor: '#1d6fe5',
-                  color: '#ffffff',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  padding: '4px 10px',
-                  borderRadius: '3px'
+                  right: '10px',
+                  top: '7px',
+                  display: 'table',
+                  height: '24px',
+                  background: 'linear-gradient(180deg, #1a8cff 0%, #0066cc 100%)',
+                  borderRadius: '3px',
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.12)'
                 }}
               >
-                Home
+                <span
+                  style={{
+                    display: 'table-cell',
+                    verticalAlign: 'middle',
+                    padding: '0 10px',
+                    color: '#ffffff',
+                    fontSize: '11.5px',
+                    fontWeight: 500,
+                    lineHeight: 1
+                  }}
+                >
+                  Home
+                </span>
               </div>
 
-              <div style={{ textAlign: 'center', marginTop: '2px' }}>
-                <div style={{ color: '#db2777', fontSize: '12.5px', fontWeight: 500 }}>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ color: '#ec008c', fontSize: '13px', fontWeight: 500, lineHeight: 1.2 }}>
                   Select Your Search Category
                 </div>
-                <div
+
+                {/* Radio Group */}
+                <table
                   style={{
-                    display: 'inline-flex',
-                    flexDirection: 'column',
-                    alignItems: 'flex-start',
-                    gap: '2px',
-                    marginTop: '4px',
-                    fontSize: '11px',
-                    color: '#15803d'
+                    margin: '4px auto 0',
+                    borderCollapse: 'collapse',
+                    textAlign: 'left'
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span
-                      style={{
-                        width: '10px',
-                        height: '10px',
-                        borderRadius: '50%',
-                        border: '2px solid #2563eb',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center'
-                      }}
-                    >
-                      <span
+                  <tbody>
+                    <tr>
+                      <td style={{ padding: '1px 5px 1px 0', verticalAlign: 'middle' }}>
+                        <svg width="12" height="12" viewBox="0 0 12 12" style={{ display: 'block' }}>
+                          <circle cx="6" cy="6" r="5" fill="#ffffff" stroke="#1d6fe5" strokeWidth="1.4" />
+                          <circle cx="6" cy="6" r="2.7" fill="#1d6fe5" />
+                        </svg>
+                      </td>
+                      <td
                         style={{
-                          width: '4px',
-                          height: '4px',
-                          borderRadius: '50%',
-                          backgroundColor: '#2563eb'
+                          padding: '1px 0',
+                          verticalAlign: 'middle',
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          color: '#15803d',
+                          lineHeight: 1.25
                         }}
-                      />
-                    </span>
-                    <span>Search By NID / Voter No.</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span
-                      style={{
-                        width: '10px',
-                        height: '10px',
-                        borderRadius: '50%',
-                        border: '1.5px solid #94a3b8',
-                        display: 'inline-block'
-                      }}
-                    />
-                    <span>Search By Form No.</span>
-                  </div>
-                </div>
+                      >
+                        Search By NID / Voter No.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style={{ padding: '2px 5px 1px 0', verticalAlign: 'middle' }}>
+                        <svg width="12" height="12" viewBox="0 0 12 12" style={{ display: 'block' }}>
+                          <circle cx="6" cy="6" r="5" fill="#ffffff" stroke="#9ca3af" strokeWidth="1.2" />
+                        </svg>
+                      </td>
+                      <td
+                        style={{
+                          padding: '2px 0 1px',
+                          verticalAlign: 'middle',
+                          fontSize: '11.5px',
+                          fontWeight: 500,
+                          color: '#1d70d8',
+                          lineHeight: 1.25
+                        }}
+                      >
+                        Search By Form No.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
 
                 <div
                   style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '10px',
-                    marginTop: '8px'
+                    width: '260px',
+                    height: '1px',
+                    backgroundColor: '#f1f5f9',
+                    margin: '5px auto 6px'
+                  }}
+                />
+
+                {/* Input + Submit Row */}
+                <table
+                  style={{
+                    margin: '0 auto',
+                    borderCollapse: 'separate',
+                    borderSpacing: '8px 0'
                   }}
                 >
-                  <span style={{ color: '#dc2626', fontSize: '11.5px', fontWeight: 500 }}>
-                    NID or Voter No*
-                  </span>
-                  <div
-                    style={{
-                      width: '120px',
-                      height: '24px',
-                      border: '1px solid #cbd5e1',
-                      borderRadius: '3px',
-                      padding: '0 8px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      fontSize: '11px',
-                      color: '#94a3b8',
-                      backgroundColor: '#ffffff'
-                    }}
-                  >
-                    NID
-                  </div>
-                  <div
-                    style={{
-                      backgroundColor: '#16a34a',
-                      color: '#ffffff',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      padding: '4px 10px',
-                      borderRadius: '3px'
-                    }}
-                  >
-                    Submit
-                  </div>
-                </div>
+                  <tbody>
+                    <tr>
+                      <td
+                        style={{
+                          color: '#ef4444',
+                          fontSize: '11.5px',
+                          fontWeight: 500,
+                          verticalAlign: 'middle',
+                          lineHeight: 1
+                        }}
+                      >
+                        NID or Voter No*
+                      </td>
+                      <td
+                        style={{
+                          width: '122px',
+                          height: '24px',
+                          border: '1px solid #d1d5db',
+                          borderRadius: '3px',
+                          backgroundColor: '#ffffff',
+                          padding: '0 7px',
+                          verticalAlign: 'middle',
+                          textAlign: 'left',
+                          fontSize: '11px',
+                          color: '#9ca3af',
+                          lineHeight: 1
+                        }}
+                      >
+                        NID
+                      </td>
+                      <td
+                        style={{
+                          height: '24px',
+                          background: 'linear-gradient(180deg, #32b358 0%, #1c8b3c 100%)',
+                          borderRadius: '3px',
+                          padding: '0 10px',
+                          verticalAlign: 'middle',
+                          color: '#ffffff',
+                          fontSize: '11.5px',
+                          fontWeight: 500,
+                          lineHeight: 1
+                        }}
+                      >
+                        Submit
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </div>
 
