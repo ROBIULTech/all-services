@@ -766,6 +766,9 @@ export default function App() {
         } else {
           // Fallback to initial products if DB is empty
           setProducts(initialProducts);
+          try {
+            localStorage.setItem('cached_portal_products', JSON.stringify(initialProducts));
+          } catch (_) {}
           initializationRef.current.products = true;
         }
 
