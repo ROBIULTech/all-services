@@ -1,7 +1,7 @@
 {
   "rewrites": [
     {
-      "source": "/api/((?!service/auto-nid|service/nid-pass-set|service/tin|service/voter-list|service/server-copy|service/info-verify|proxy-image).*)",
+      "source": "/api/((?!service/auto-nid|service/nid-pass-set|service/tin|service/tin-certificate|service/voter-list|service/server-copy|service/info-verify|service/smart-voter-search|service/auto-sign|proxy-image).*)",
       "destination": "/api/index"
     },
     {
