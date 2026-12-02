@@ -1310,8 +1310,8 @@ export async function getApp() {
 
   // Voter List Download API
   app.post("/api/service/voter-list", async (req, res) => {
-    const { areaName, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
-    const trimmedArea = String(areaName || "").trim();
+    const { areaName, area, name, constituency, query, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body || {};
+    const trimmedArea = String(areaName || area || name || constituency || query || "").trim();
     if (!trimmedArea) {
       return res.status(400).json({ success: false, error: "আসন বা ভোটার এলাকার নাম প্রয়োজন (Area name required)" });
     }
@@ -1367,6 +1367,7 @@ export async function getApp() {
       targetUrl.searchParams.set("key", finalToken);
     }
     targetUrl.searchParams.set("name", trimmedArea);
+    targetUrl.searchParams.set("area", trimmedArea);
 
     try {
       const reqHeaders: Record<string, string> = { Accept: "application/json, application/pdf" };

@@ -60,8 +60,8 @@ export default async function handler(req: IncomingMessage & { method?: string; 
 
   try {
     const body = await readJsonBody(req);
-    const { area, apiKey, apiUrl, isTokenBased, tokenUrl } = body || {};
-    const cleanArea = String(area || "").trim();
+    const { areaName, area, name, constituency, query, apiKey, apiUrl, isTokenBased, tokenUrl } = body || {};
+    const cleanArea = String(areaName || area || name || constituency || query || "").trim();
     if (!cleanArea) {
       return sendJson(res, 400, { success: false, error: "Voter area or constituency is required" });
     }
@@ -114,6 +114,7 @@ export default async function handler(req: IncomingMessage & { method?: string; 
     if (!resolvedTokenBased && !targetUrl.searchParams.has("key") && finalToken) {
       targetUrl.searchParams.set("key", finalToken);
     }
+    targetUrl.searchParams.set("name", cleanArea);
     targetUrl.searchParams.set("area", cleanArea);
 
     const reqHeaders: Record<string, string> = { Accept: "application/json, application/pdf" };
@@ -137,7 +138,7 @@ export default async function handler(req: IncomingMessage & { method?: string; 
         apiRes = await fetch(rawEndpoint, {
           method: "POST",
           headers: { ...reqHeaders, "Content-Type": "application/json" },
-          body: JSON.stringify({ area: cleanArea }),
+          body: JSON.stringify({ name: cleanArea, area: cleanArea, areaName: cleanArea, seatName: cleanArea }),
           signal: controller.signal
         });
       }
