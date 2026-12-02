@@ -828,7 +828,7 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
   const [completingOrder, setCompletingOrder] = useState<Order | null>(null);
   const [orderSearchQuery, setOrderSearchQuery] = useState('');
   const premiumProductIds = products.filter(p => p.category === 'PREMIUM').map(p => p.id);
-  const isPremium = (order: Order) => premiumProductIds.includes(order.serviceId);
+  const isPremium = (order: Order) => premiumProductIds.includes(order.serviceId) || [101, 102, 103, 104, 105, 111, 112, 113].includes(order.serviceId);
 
   const filteredOrders = orders.filter(o => 
     o.status !== 'rejected' &&

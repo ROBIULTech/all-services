@@ -73,6 +73,72 @@ import axios from 'axios';
 import { Logo } from './Logo';
 import { NidCardPreview, NidCardData, extractNidDataFromOrder, downloadNidCardPdf } from './NidCardPreview';
 
+const parseOrderDate = (val: any): Date | null => {
+  if (!val) return null;
+  if (typeof val?.toDate === 'function') {
+    const d = val.toDate();
+    return d instanceof Date && !isNaN(d.getTime()) ? d : null;
+  }
+  if (typeof val?.seconds === 'number') {
+    const d = new Date(val.seconds * 1000);
+    return !isNaN(d.getTime()) ? d : null;
+  }
+  if (typeof val?._seconds === 'number') {
+    const d = new Date(val._seconds * 1000);
+    return !isNaN(d.getTime()) ? d : null;
+  }
+  if (typeof val === 'string' || typeof val === 'number') {
+    const d = new Date(val);
+    return !isNaN(d.getTime()) ? d : null;
+  }
+  return null;
+};
+
+const stripLargeStrings = (value: any, depth = 0): any => {
+  if (depth > 5 || value == null) return value;
+  if (typeof value === 'string') {
+    if (value.startsWith('data:') || value.length > 2500) {
+      return `[Attachment omitted: ${value.length} chars]`;
+    }
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(item => stripLargeStrings(item, depth + 1));
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = stripLargeStrings(v, depth + 1);
+    }
+    return out;
+  }
+  return value;
+};
+
+const persistCachedUserOrders = (uid: string | undefined, list: Order[]) => {
+  if (!uid) return;
+  const key = `cached_user_orders_${uid}`;
+  try {
+    localStorage.setItem(key, JSON.stringify(list));
+  } catch {
+    try {
+      const compact = list.slice(0, 30).map((order, idx) => {
+        const next: any = { ...order };
+        if (idx >= 3) {
+          if (typeof next.resultFile === 'string' && next.resultFile.startsWith('data:') && next.resultFile.length > 50000) {
+            next.resultFile = '';
+          }
+          if (typeof next.data === 'string' && next.data.length > 8000) {
+            next.data = next.data.slice(0, 2000) + '\n...';
+          }
+        }
+        return next;
+      });
+      localStorage.setItem(key, JSON.stringify(compact));
+    } catch (_) {}
+  }
+};
+
 interface UserPanelProps {
   userProfile: UserProfile;
   setUserProfile?: React.Dispatch<React.SetStateAction<UserProfile | null>>;
@@ -559,17 +625,23 @@ Mobile-
 
         const combined = Array.from(combinedMap.values());
         combined.sort((a, b) => {
-          const dateA = (a.createdAt as any)?.toDate?.()?.getTime() || 0;
-          const dateB = (b.createdAt as any)?.toDate?.()?.getTime() || 0;
+          const dateA = parseOrderDate(a.createdAt)?.getTime() || 0;
+          const dateB = parseOrderDate(b.createdAt)?.getTime() || 0;
           return dateB - dateA;
         });
-        
-        setOrders(combined);
-        try {
-          if (userProfile?.uid) {
-            localStorage.setItem(`cached_user_orders_${userProfile.uid}`, JSON.stringify(combined));
-          }
-        } catch (_) {}
+
+        setOrders(prev => {
+          const mergedMap = new Map<string, Order>();
+          combined.forEach(o => { if (o.id) mergedMap.set(o.id, o); });
+          prev.forEach(o => { if (o.id && !mergedMap.has(o.id)) mergedMap.set(o.id, o); });
+          const merged = Array.from(mergedMap.values()).sort((a, b) => {
+            const dateA = parseOrderDate(a.createdAt)?.getTime() || 0;
+            const dateB = parseOrderDate(b.createdAt)?.getTime() || 0;
+            return dateB - dateA;
+          });
+          persistCachedUserOrders(userProfile?.uid, merged);
+          return merged;
+        });
       } catch (error: any) {
         const isQuota = error?.code === 'resource-exhausted' || error?.message?.toLowerCase()?.includes('quota');
         if (isQuota) {
@@ -578,7 +650,17 @@ Mobile-
             if (userProfile?.uid) {
               const cached = localStorage.getItem(`cached_user_orders_${userProfile.uid}`);
               if (cached) {
-                setOrders(JSON.parse(cached));
+                const parsedCached: Order[] = JSON.parse(cached);
+                setOrders(prev => {
+                  const mergedMap = new Map<string, Order>();
+                  prev.forEach(o => { if (o.id) mergedMap.set(o.id, o); });
+                  parsedCached.forEach(o => { if (o.id && !mergedMap.has(o.id)) mergedMap.set(o.id, o); });
+                  return Array.from(mergedMap.values()).sort((a, b) => {
+                    const dateA = parseOrderDate(a.createdAt)?.getTime() || 0;
+                    const dateB = parseOrderDate(b.createdAt)?.getTime() || 0;
+                    return dateB - dateA;
+                  });
+                });
               }
             }
           } catch (_) {}
@@ -607,31 +689,64 @@ Mobile-
     }
 
     setIsPlacingOrder(true);
+    const isInstantCompleted = autoResult?.status === 'completed' && Boolean(autoResult.resultFile || autoResult.successLink);
+    const nowTs = Timestamp.now();
+    const safeOrderData = typeof data === 'string' && data.length > 150000 ? `${data.slice(0, 8000)}\n...[Truncated]` : data;
+    const isOversizedResultFile = typeof autoResult?.resultFile === 'string' && autoResult.resultFile.length > 850000;
+
+    const buildLocalOrder = (orderId: string): Order => {
+      const ord: Record<string, any> = {
+        id: orderId,
+        uid: userProfile.uid,
+        userEmail: userProfile.email,
+        serviceId: product.id,
+        serviceTitle: product.titleBn,
+        status: isInstantCompleted ? 'completed' : 'pending',
+        data: safeOrderData,
+        price: price,
+        createdAt: nowTs
+      };
+      if (autoResult?.resultFile) ord.resultFile = autoResult.resultFile;
+      if (autoResult?.successLink) ord.successLink = autoResult.successLink;
+      if (isInstantCompleted) {
+        ord.completedAt = nowTs;
+        ord.adminNote = 'Auto-delivered via API';
+      }
+      return ord as Order;
+    };
+
     try {
-      const isInstantCompleted = autoResult?.status === 'completed' && Boolean(autoResult.resultFile || autoResult.successLink);
       const newOrder: Record<string, any> = {
         uid: userProfile.uid,
         userEmail: userProfile.email,
         serviceId: product.id,
         serviceTitle: product.titleBn,
         status: isInstantCompleted ? 'completed' : 'pending',
-        data: data,
+        data: safeOrderData,
         price: price,
         createdAt: serverTimestamp()
       };
-      if (autoResult?.resultFile) newOrder.resultFile = autoResult.resultFile;
+      if (autoResult?.resultFile && !isOversizedResultFile) {
+        newOrder.resultFile = autoResult.resultFile;
+      }
       if (autoResult?.successLink) newOrder.successLink = autoResult.successLink;
       if (isInstantCompleted) {
         newOrder.completedAt = serverTimestamp();
-        newOrder.adminNote = 'Auto-delivered via API';
+        newOrder.adminNote = isOversizedResultFile ? 'Auto-delivered via API (Local PDF)' : 'Auto-delivered via API';
       }
 
-      const docRef = await addDoc(collection(db, 'orders'), newOrder);
-      const localOrder: Order = {
-        ...newOrder,
-        id: docRef.id,
-        createdAt: { toDate: () => new Date() }
-      } as Order;
+      let orderId = `local_${Date.now()}`;
+      try {
+        const docRef = await addDoc(collection(db, 'orders'), newOrder);
+        orderId = docRef.id;
+      } catch (dbErr) {
+        if (!isInstantCompleted) {
+          throw dbErr;
+        }
+        console.warn('Firestore addDoc failed for instant API order; preserving locally:', dbErr);
+      }
+
+      const localOrder = buildLocalOrder(orderId);
       
       // API Reselling Forwarding
       if (globalSettings?.isApiResellingActive && globalSettings?.providerApiUrl && globalSettings?.providerApiKey) {
@@ -653,10 +768,14 @@ Mobile-
       // Send Notifications to Admin
       sendAdminNotifications(`New Premium Order! User: ${userProfile.email}, Service: ${product.titleBn}`);
 
-      const userRef = doc(db, 'users', userProfile.uid);
-      await setDoc(userRef, {
-        balance: Number(userProfile.balance) - Number(price)
-      }, { merge: true });
+      try {
+        const userRef = doc(db, 'users', userProfile.uid);
+        await setDoc(userRef, {
+          balance: Number(userProfile.balance) - Number(price)
+        }, { merge: true });
+      } catch (balErr) {
+        console.warn('Failed to persist user balance deduction to Firestore:', balErr);
+      }
       
       // Optimistic update
       if (setUserProfile) {
@@ -665,12 +784,8 @@ Mobile-
 
       setDismissedCompletedServices(prev => prev.filter(id => id !== productId));
       setOrders(prev => {
-        const next = [localOrder, ...prev.filter(o => o.id !== docRef.id)];
-        try {
-          if (userProfile?.uid) {
-            localStorage.setItem(`cached_user_orders_${userProfile.uid}`, JSON.stringify(next));
-          }
-        } catch (_) {}
+        const next = [localOrder, ...prev.filter(o => o.id !== orderId)];
+        persistCachedUserOrders(userProfile?.uid, next);
         return next;
       });
       if (isInstantCompleted) {
@@ -680,8 +795,8 @@ Mobile-
       }
       
       setShowSuccess(true);
-      onOrderPlaced({ ...newOrder, id: docRef.id });
-      return docRef.id;
+      onOrderPlaced({ ...newOrder, id: orderId });
+      return orderId;
     } catch (error) {
       console.error('Error placing premium order:', error);
       alert('Failed to place order. Please try again.');
@@ -836,14 +951,24 @@ Mobile-
         return;
       }
 
-      // 3. Fallback: Trigger native browser download directly via same-origin proxy link
-      // Since it's same-origin, browser invokes native download manager with Content-Disposition headers
-      const nativeLink = document.createElement('a');
-      nativeLink.href = downloadEndpoint;
-      nativeLink.setAttribute('download', computedFilename);
-      document.body.appendChild(nativeLink);
-      nativeLink.click();
-      document.body.removeChild(nativeLink);
+      // 3. Fallback: If proxy failed (e.g. serverless deployment without /api/secure-download), download/open targetUrl directly
+      if (targetUrl.startsWith('http://') || targetUrl.startsWith('https://')) {
+        const fallbackLink = document.createElement('a');
+        fallbackLink.href = targetUrl;
+        fallbackLink.target = '_blank';
+        fallbackLink.rel = 'noopener noreferrer';
+        fallbackLink.setAttribute('download', computedFilename);
+        document.body.appendChild(fallbackLink);
+        fallbackLink.click();
+        document.body.removeChild(fallbackLink);
+      } else {
+        const nativeLink = document.createElement('a');
+        nativeLink.href = downloadEndpoint;
+        nativeLink.setAttribute('download', computedFilename);
+        document.body.appendChild(nativeLink);
+        nativeLink.click();
+        document.body.removeChild(nativeLink);
+      }
     } catch (err: any) {
       console.error('Error during secure download:', err);
       const targetUrl = order.resultFile || order.successLink || '';
@@ -1656,9 +1781,8 @@ Mobile-
                   const startOfToday = new Date();
                   startOfToday.setHours(0, 0, 0, 0);
                   const todaysOrders = orders.filter(o => {
-                    if (!o.createdAt) return false;
-                    const orderDate = o.createdAt.toDate ? o.createdAt.toDate() : new Date(o.createdAt as any);
-                    return orderDate >= startOfToday;
+                    const orderDate = parseOrderDate(o.createdAt);
+                    return orderDate ? orderDate >= startOfToday : false;
                   });
 
                   return (
@@ -1846,10 +1970,10 @@ Mobile-
                             </td>
                             <td className="px-6 py-4">
                               <p className="text-sm text-slate-600">
-                                {order.createdAt?.toDate?.()?.toLocaleDateString()}
+                                {parseOrderDate(order.createdAt)?.toLocaleDateString() || '-'}
                               </p>
                               <p className="text-[10px] text-slate-500">
-                                {order.createdAt?.toDate?.()?.toLocaleTimeString()}
+                                {parseOrderDate(order.createdAt)?.toLocaleTimeString() || ''}
                               </p>
                             </td>
                             <td className="px-6 py-4">
@@ -1950,10 +2074,10 @@ Mobile-
                             </td>
                             <td className="px-6 py-4">
                               <p className="text-sm text-slate-600">
-                                {order.createdAt?.toDate?.()?.toLocaleDateString()}
+                                {parseOrderDate(order.createdAt)?.toLocaleDateString() || '-'}
                               </p>
                               <p className="text-[10px] text-slate-400">
-                                {order.createdAt?.toDate?.()?.toLocaleTimeString()}
+                                {parseOrderDate(order.createdAt)?.toLocaleTimeString() || ''}
                               </p>
                             </td>
                             <td className="px-6 py-4">
@@ -2116,10 +2240,10 @@ Mobile-
                             </td>
                             <td className="px-6 py-4">
                               <p className="text-sm text-slate-600">
-                                {order.createdAt?.toDate?.()?.toLocaleDateString()}
+                                {parseOrderDate(order.createdAt)?.toLocaleDateString() || '-'}
                               </p>
                               <p className="text-[10px] text-slate-400">
-                                {order.createdAt?.toDate?.()?.toLocaleTimeString()}
+                                {parseOrderDate(order.createdAt)?.toLocaleTimeString() || ''}
                               </p>
                             </td>
                             <td className="px-6 py-4">
@@ -2265,10 +2389,10 @@ Mobile-
                             </td>
                             <td className="px-6 py-4">
                               <p className="text-sm text-slate-600">
-                                {order.createdAt?.toDate?.()?.toLocaleDateString()}
+                                {parseOrderDate(order.createdAt)?.toLocaleDateString() || '-'}
                               </p>
                               <p className="text-[10px] text-slate-500">
-                                {order.createdAt?.toDate?.()?.toLocaleTimeString()}
+                                {parseOrderDate(order.createdAt)?.toLocaleTimeString() || ''}
                               </p>
                             </td>
                             <td className="px-6 py-4">
@@ -3559,7 +3683,8 @@ Mobile-
                                       if (pdfUrl) {
                                         setSuccessLink(pdfUrl);
                                       }
-                                      const orderText = `আসন/এলাকা: ${voterAreaInput.trim()}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`;
+                                      const safeSummaryData = stripLargeStrings(result.data);
+                                      const orderText = `আসন/এলাকা: ${voterAreaInput.trim()}\n\nAPI Result:\n${JSON.stringify(safeSummaryData, null, 2)}`;
                                       await handlePlacePremiumOrder(
                                         111,
                                         orderText,
@@ -3740,10 +3865,7 @@ Mobile-
                                       if (pdfUrl) {
                                         setSuccessLink(pdfUrl);
                                       }
-                                      const safeSummaryData = { ...result.data };
-                                      if (typeof safeSummaryData.pdfUrl === 'string' && safeSummaryData.pdfUrl.startsWith('data:')) {
-                                        safeSummaryData.pdfUrl = '[PDF Attached]';
-                                      }
+                                      const safeSummaryData = stripLargeStrings(result.data);
                                       const orderText = `TIN Number: ${cleanTin}\n\nAPI Result:\n${JSON.stringify(safeSummaryData, null, 2)}`;
                                       await handlePlacePremiumOrder(
                                         112,
@@ -3964,7 +4086,8 @@ Mobile-
                                         if (pdfUrl) {
                                           setSuccessLink(pdfUrl);
                                         }
-                                        const orderText = `NID: ${cleanNid}\nDOB: ${cleanDob}\nToken: ${cleanToken}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`;
+                                        const safeSummaryData = stripLargeStrings(result.data);
+                                        const orderText = `NID: ${cleanNid}\nDOB: ${cleanDob}\nToken: ${cleanToken}\n\nAPI Result:\n${JSON.stringify(safeSummaryData, null, 2)}`;
                                         await handlePlacePremiumOrder(
                                           113,
                                           orderText,
