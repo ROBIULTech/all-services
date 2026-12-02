@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   LayoutDashboard, 
   History, 
@@ -60,12 +60,21 @@ import {
   Sun,
   Moon,
   CloudDownload,
-  Play
+  Play,
+  Key,
+  Send
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn, compressImageAsBase64, downloadFile, getExtensionFromUrl, getExtensionFromMime, extractGoogleDriveId, downloadBase64 } from '../lib/utils';
 import { uploadFile } from '../lib/uploadHelper';
-import { UserProfile, Order, Product, GlobalSettings } from '../types';
+import { UserProfile, Order, Product, GlobalSettings, RateAlert } from '../types';
+import {
+  getMergedProviderRateConfigs,
+  getConfiguredEndpointSlugForService,
+  getEffectiveSellingPrice,
+  dispatchRateSignalNotifications,
+  mergeRateAlerts
+} from '../utils/rateGuard';
 import { auth, signOut, db, collection, addDoc, serverTimestamp, query, where, onSnapshot, Timestamp, doc, setDoc, updateDoc, deleteDoc, orderBy, limit, storage, getDocs } from '../firebase';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import axios from 'axios';
@@ -344,11 +353,153 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
   const [nidPassNid, setNidPassNid] = useState('');
   const [nidPassDob, setNidPassDob] = useState('');
   const [nidPassToken, setNidPassToken] = useState('');
+  const [nidVerifyNumber, setNidVerifyNumber] = useState('');
+  const [nidVerifyDob, setNidVerifyDob] = useState('');
+  const [nidToTinNid, setNidToTinNid] = useState('');
+  const [nidToTinDob, setNidToTinDob] = useState('');
+  const [nagadPinResetMobile, setNagadPinResetMobile] = useState('');
   const [smartVoterModalOpen, setSmartVoterModalOpen] = useState(false);
   const [smartVoterData, setSmartVoterData] = useState({
     division: '', district: '', seat: '', upazila: '', union: '', center: '',
     name: '', fatherName: '', motherName: '', dob: ''
   });
+
+  const sentRateSignalsRef = useRef<Set<string>>(new Set());
+
+  const handleProviderRateSignal = async (serviceId: number, resultPayload: any) => {
+    try {
+      if (!resultPayload || globalSettings?.isRateGuardActive === false) return;
+      const meta = resultPayload?.data?._providerMeta || resultPayload?._providerMeta || {};
+      const detectedCost =
+        typeof meta?.detectedCost === 'number' && Number.isFinite(meta.detectedCost)
+          ? meta.detectedCost
+          : undefined;
+      const detectedBalance =
+        typeof meta?.detectedBalance === 'number' && Number.isFinite(meta.detectedBalance)
+          ? meta.detectedBalance
+          : undefined;
+      const errText = String(resultPayload?.error || '');
+      const isLowBal = Boolean(
+        resultPayload?.isProviderBalanceLow ||
+        meta?.isProviderBalanceLow ||
+        /insufficient|low balance|no balance|recharge|credit|ব্যালেন্স|টাকা নেই/i.test(errText)
+      );
+      if (detectedCost === undefined && !isLowBal) return;
+
+      const mergedConfigs = getMergedProviderRateConfigs(globalSettings);
+      const prod = products.find((p) => p.id === serviceId);
+      const cfg = mergedConfigs[String(serviceId)] || {
+        serviceId,
+        serviceLabel: prod?.titleBn || `Service #${serviceId}`,
+        endpointSlug: getConfiguredEndpointSlugForService(serviceId, globalSettings, `/api/service/${serviceId}`),
+        expectedCost: 0
+      };
+      const sellingPrice = getEffectiveSellingPrice(prod);
+      const minProfitMargin = Math.max(0, Number(globalSettings?.minProfitMargin || 0));
+      const nowIso = new Date().toISOString();
+      const newAlerts: RateAlert[] = [];
+      const nextConfigs = { ...mergedConfigs };
+
+      if (detectedCost !== undefined) {
+        nextConfigs[String(serviceId)] = {
+          ...cfg,
+          lastSeenCost: detectedCost,
+          lastCheckedAt: nowIso
+        };
+        const isCostIncreased = cfg.expectedCost > 0 && detectedCost > cfg.expectedCost;
+        const isLossRisk = sellingPrice > 0 && detectedCost >= sellingPrice;
+        const isLowMargin = sellingPrice > 0 && !isLossRisk && (sellingPrice - detectedCost) < minProfitMargin;
+
+        if (isCostIncreased || isLossRisk || isLowMargin) {
+          let autoPausedNow = false;
+          if (isLossRisk && globalSettings?.isAutoPauseOnLoss && prod?.isActive) {
+            autoPausedNow = true;
+            try {
+              await updateDoc(doc(db, 'products', String(serviceId)), { isActive: false });
+            } catch (pauseErr) {
+              console.error('Failed to auto-pause service on loss:', pauseErr);
+            }
+          }
+          const reason: RateAlert['reason'] = isLossRisk
+            ? 'loss_risk'
+            : isCostIncreased
+              ? 'rate_increased'
+              : 'low_margin';
+          const msg = isLossRisk
+            ? `লাইভ API রেসপন্সে খরচ ৳${detectedCost} পাওয়া গেছে, যা বিক্রয়মূল্য ৳${sellingPrice}-এর সমান বা বেশি!${autoPausedNow ? ' (অটো-পজ করা হয়েছে)' : ''}`
+            : isCostIncreased
+              ? `প্রোভাইডার API রেট ৳${cfg.expectedCost} থেকে বেড়ে ৳${detectedCost} হয়েছে (বিক্রয়মূল্য ৳${sellingPrice})।`
+              : `প্রোভাইডার খরচ ৳${detectedCost} হওয়ায় প্রফিট ৳${(sellingPrice - detectedCost).toFixed(2)} নির্ধারিত মার্জিন (৳${minProfitMargin}) থেকে কমে গেছে।`;
+          newAlerts.push({
+            id: `live_${serviceId}_${reason}_${detectedCost}`,
+            serviceId,
+            serviceLabel: cfg.serviceLabel,
+            endpointSlug: cfg.endpointSlug,
+            previousCost: cfg.expectedCost,
+            newCost: detectedCost,
+            sellingPrice,
+            reason,
+            message: msg,
+            source: 'live_api_response',
+            autoPaused: autoPausedNow,
+            acknowledged: false,
+            createdAt: nowIso
+          });
+        }
+      }
+
+      if (isLowBal) {
+        newAlerts.push({
+          id: `live_${serviceId}_provider_balance_low`,
+          serviceId,
+          serviceLabel: cfg.serviceLabel,
+          endpointSlug: cfg.endpointSlug,
+          previousCost: cfg.expectedCost,
+          newCost: detectedCost ?? cfg.expectedCost,
+          sellingPrice,
+          reason: 'provider_balance_low',
+          message:
+            detectedBalance !== undefined
+              ? `প্রোভাইডার API ব্যালেন্স কম (অবশিষ্ট ৳${detectedBalance})! সার্ভিস চালু রাখতে রিচার্জ করুন।`
+              : `প্রোভাইডার API থেকে ব্যালেন্স শেষ বা কম থাকার বার্তা এসেছে (${errText || 'Low Balance'})!`,
+          source: 'live_api_response',
+          autoPaused: false,
+          acknowledged: false,
+          createdAt: nowIso
+        });
+      }
+
+      if (detectedCost !== undefined || newAlerts.length > 0) {
+        const settingsUpdates: Record<string, any> = {
+          providerRateConfigs: nextConfigs,
+          lastRateCheckAt: nowIso
+        };
+        if (newAlerts.length > 0) {
+          settingsUpdates.rateAlerts = mergeRateAlerts(globalSettings?.rateAlerts, newAlerts);
+        }
+        try {
+          await updateDoc(doc(db, 'settings', 'general'), settingsUpdates);
+        } catch (err) {
+          console.error('Failed to persist live rate signal:', err);
+        }
+      }
+
+      if (newAlerts.length > 0) {
+        const sigKey = newAlerts.map((a) => `${a.id}:${a.newCost}`).join('|');
+        if (!sentRateSignalsRef.current.has(sigKey)) {
+          sentRateSignalsRef.current.add(sigKey);
+          const summaryLines = newAlerts.map((a) => `• ${a.serviceLabel}: ${a.message}`).join('\n');
+          dispatchRateSignalNotifications(
+            globalSettings,
+            'লাইভ API রেট/ব্যালেন্স সিগনাল',
+            summaryLines
+          ).catch(() => {});
+        }
+      }
+    } catch (err) {
+      console.error('Rate signal monitor error:', err);
+    }
+  };
 
   const sendAdminNotifications = async (message: string) => {
     // 1. Send SMS (Existing)
@@ -583,7 +734,7 @@ Mobile-
 
   const currentPrice = Object.keys(selectedProduct || {}).length ? calculatePrice(selectedOptions.length > 0 ? selectedOptions.reduce((sum, opt) => sum + opt.price, 0) : (selectedProduct?.price || 0), selectedProduct || undefined) * quantity : 0;
   const premiumProductIds = products.filter(p => p.category === 'PREMIUM').map(p => p.id);
-  const isPremium = (order: Order) => premiumProductIds.includes(order.serviceId) || [101, 102, 103, 104, 105, 111, 112, 113].includes(order.serviceId);
+  const isPremium = (order: Order) => premiumProductIds.includes(order.serviceId) || [101, 102, 103, 104, 105, 111, 112, 113, 114, 115, 116].includes(order.serviceId);
 
   useEffect(() => {
     if (!userProfile?.uid) return;
@@ -1107,11 +1258,12 @@ Mobile-
             isTokenBased: globalSettings.isAutoSignTokenBased,
             tokenUrl: globalSettings.autoSignTokenUrl
           });
+          handleProviderRateSignal(101, response.data);
           if (response.data.success) {
             apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.pdfUrl)}`;
             setSuccessLink(apiSuccessLink);
           }
-        } catch (e) { console.error("Auto Sign API failed", e); }
+        } catch (e: any) { if (e?.response?.data) handleProviderRateSignal(101, e.response.data); console.error("Auto Sign API failed", e); }
       } else if (selectedProduct.id === 102 && globalSettings?.isInfoVerifyApiActive) {
         try {
           const response = await axios.post('/api/service/info-verify', {
@@ -1123,6 +1275,7 @@ Mobile-
             isTokenBased: globalSettings.isInfoVerifyTokenBased,
             tokenUrl: (globalSettings.infoVerifyTokenUrl || '').trim()
           });
+          handleProviderRateSignal(102, response.data);
           if (response.data.success) {
             const pdfOrDocUrl = response.data.data?.pdfUrl || response.data.data?.documentUrl;
             apiSuccessLink = pdfOrDocUrl
@@ -1130,7 +1283,7 @@ Mobile-
               : "Verification Successful: " + JSON.stringify(response.data.data?.details);
             setSuccessLink(apiSuccessLink);
           }
-        } catch (e) { console.error("Info Verify / Biometric API failed", e); }
+        } catch (e: any) { if (e?.response?.data) handleProviderRateSignal(102, e.response.data); console.error("Info Verify / Biometric API failed", e); }
       } else if (selectedProduct.id === 103 && globalSettings?.isServerCopyApiActive) {
         try {
           const lines = orderData.split('\n');
@@ -1144,12 +1297,13 @@ Mobile-
             isTokenBased: globalSettings.isServerCopyTokenBased,
             tokenUrl: (globalSettings.serverCopyTokenUrl || '').trim()
           });
+          handleProviderRateSignal(103, response.data);
           if (response.data.success && (response.data.data?.documentUrl || response.data.data?.pdfUrl)) {
             const url = response.data.data.documentUrl || response.data.data.pdfUrl;
             apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(url)}`;
             setSuccessLink(apiSuccessLink);
           }
-        } catch (e) { console.error("Server Copy API failed", e); }
+        } catch (e: any) { if (e?.response?.data) handleProviderRateSignal(103, e.response.data); console.error("Server Copy API failed", e); }
       } else if (selectedProduct.id === 104 && globalSettings?.isAutoNidApiActive) {
         try {
           const lines = orderData.split('\n');
@@ -1163,11 +1317,12 @@ Mobile-
             isTokenBased: globalSettings.isAutoNidTokenBased,
             tokenUrl: globalSettings.autoNidTokenUrl
           });
+          handleProviderRateSignal(104, response.data);
           if (response.data.success && response.data.data?.pdfUrl) {
             apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.pdfUrl)}`;
             setSuccessLink(apiSuccessLink);
           }
-        } catch (e) { console.error("Auto NID API failed", e); }
+        } catch (e: any) { if (e?.response?.data) handleProviderRateSignal(104, e.response.data); console.error("Auto NID API failed", e); }
       } else if (selectedProduct.id === 105 && globalSettings?.isSmartVoterApiActive) {
         try {
           // Assuming orderData stores search fields somehow, or we need to update UI to collect these
@@ -1181,12 +1336,12 @@ Mobile-
             isTokenBased: globalSettings.isSmartVoterTokenBased,
             tokenUrl: globalSettings.smartVoterTokenUrl
           });
-          
+          handleProviderRateSignal(105, response.data);
           if (response.data.success) {
             apiSuccessLink = "Search Result: " + JSON.stringify(response.data.data);
             setSuccessLink(apiSuccessLink);
           }
-        } catch (e) { console.error("Smart Voter Search API failed", e); }
+        } catch (e: any) { if (e?.response?.data) handleProviderRateSignal(105, e.response.data); console.error("Smart Voter Search API failed", e); }
       } else if (selectedProduct.id === 111 && globalSettings?.isVoterListApiActive) {
         try {
           const areaName = orderData.replace(/^আসন বা ভোটার এলাকার নাম:\s*/i, '').trim();
@@ -1197,11 +1352,12 @@ Mobile-
             isTokenBased: globalSettings.isVoterListTokenBased,
             tokenUrl: (globalSettings.voterListTokenUrl || '').trim()
           });
+          handleProviderRateSignal(111, response.data);
           if (response.data.success && response.data.data?.pdfUrl) {
             apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.pdfUrl)}`;
             setSuccessLink(apiSuccessLink);
           }
-        } catch (e) { console.error("Voter List API failed", e); }
+        } catch (e: any) { if (e?.response?.data) handleProviderRateSignal(111, e.response.data); console.error("Voter List API failed", e); }
       } else if (selectedProduct.id === 112 && globalSettings?.isTinCertApiActive) {
         try {
           const tin = orderData.replace(/^TIN Number:\s*/i, '').trim();
@@ -1212,11 +1368,12 @@ Mobile-
             isTokenBased: globalSettings.isTinCertTokenBased,
             tokenUrl: (globalSettings.tinCertTokenUrl || '').trim()
           });
+          handleProviderRateSignal(112, response.data);
           if (response.data.success && response.data.data?.pdfUrl) {
             apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.pdfUrl)}`;
             setSuccessLink(apiSuccessLink);
           }
-        } catch (e) { console.error("TIN Certificate API failed", e); }
+        } catch (e: any) { if (e?.response?.data) handleProviderRateSignal(112, e.response.data); console.error("TIN Certificate API failed", e); }
       } else if (selectedProduct.id === 113 && globalSettings?.isNidPassSetApiActive) {
         try {
           const lines = orderData.split('\n');
@@ -1232,11 +1389,69 @@ Mobile-
             isTokenBased: globalSettings.isNidPassSetTokenBased,
             tokenUrl: (globalSettings.nidPassSetTokenUrl || '').trim()
           });
+          handleProviderRateSignal(113, response.data);
           if (response.data.success && response.data.data?.pdfUrl) {
             apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(response.data.data.pdfUrl)}`;
             setSuccessLink(apiSuccessLink);
           }
-        } catch (e) { console.error("NID User Pass Set API failed", e); }
+        } catch (e: any) { if (e?.response?.data) handleProviderRateSignal(113, e.response.data); console.error("NID User Pass Set API failed", e); }
+      } else if (selectedProduct.id === 114 && globalSettings?.isNidVerifyApiActive) {
+        try {
+          const lines = orderData.split('\n');
+          const nid = lines[0]?.split(':')[1]?.trim() || lines[0]?.trim();
+          const dob = lines[1]?.split(':')[1]?.trim() || lines[1]?.trim();
+          const response = await axios.post('/api/service/nid-verify', {
+            nid,
+            dob,
+            apiKey: (globalSettings.nidVerifyApiKey || '').trim(),
+            apiUrl: (globalSettings.nidVerifyApiUrl || '').trim(),
+            isTokenBased: globalSettings.isNidVerifyTokenBased,
+            tokenUrl: (globalSettings.nidVerifyTokenUrl || '').trim()
+          });
+          handleProviderRateSignal(114, response.data);
+          if (response.data.success && (response.data.data?.documentUrl || response.data.data?.pdfUrl)) {
+            const url = response.data.data.documentUrl || response.data.data.pdfUrl;
+            apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(url)}`;
+            setSuccessLink(apiSuccessLink);
+          }
+        } catch (e: any) { if (e?.response?.data) handleProviderRateSignal(114, e.response.data); console.error("Server Copy (NID Verify) API failed", e); }
+      } else if (selectedProduct.id === 115 && globalSettings?.isNidToTinApiActive) {
+        try {
+          const lines = orderData.split('\n');
+          const nid = lines[0]?.split(':')[1]?.trim() || lines[0]?.trim();
+          const dob = lines[1]?.split(':')[1]?.trim() || '';
+          const response = await axios.post('/api/service/nid-to-tin', {
+            nid,
+            dob,
+            apiKey: (globalSettings.nidToTinApiKey || '').trim(),
+            apiUrl: (globalSettings.nidToTinApiUrl || '').trim(),
+            isTokenBased: globalSettings.isNidToTinTokenBased,
+            tokenUrl: (globalSettings.nidToTinTokenUrl || '').trim()
+          });
+          handleProviderRateSignal(115, response.data);
+          if (response.data.success && (response.data.data?.documentUrl || response.data.data?.pdfUrl)) {
+            const url = response.data.data.documentUrl || response.data.data.pdfUrl;
+            apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(url)}`;
+            setSuccessLink(apiSuccessLink);
+          }
+        } catch (e: any) { if (e?.response?.data) handleProviderRateSignal(115, e.response.data); console.error("NID to TIN Checker API failed", e); }
+      } else if (selectedProduct.id === 116 && globalSettings?.isNagadPinResetApiActive) {
+        try {
+          const mobile = orderData.replace(/^Mobile Number:\s*/i, '').trim();
+          const response = await axios.post('/api/service/nagad-pin-reset', {
+            mobile,
+            apiKey: (globalSettings.nagadPinResetApiKey || '').trim(),
+            apiUrl: (globalSettings.nagadPinResetApiUrl || '').trim(),
+            isTokenBased: globalSettings.isNagadPinResetTokenBased,
+            tokenUrl: (globalSettings.nagadPinResetTokenUrl || '').trim()
+          });
+          handleProviderRateSignal(116, response.data);
+          if (response.data.success && (response.data.data?.documentUrl || response.data.data?.pdfUrl)) {
+            const url = response.data.data.documentUrl || response.data.data.pdfUrl;
+            apiSuccessLink = `${window.location.origin}/api/secure-link/${orderId}?url=${encodeURIComponent(url)}`;
+            setSuccessLink(apiSuccessLink);
+          }
+        } catch (e: any) { if (e?.response?.data) handleProviderRateSignal(116, e.response.data); console.error("Nagad PIN Reset API failed", e); }
       }
 
       // Check if it's Drive Link Mode first to bypass secure link generation
@@ -2678,6 +2893,7 @@ Mobile-
                                     });
                                     
                                     const result = await response.json();
+                                    handleProviderRateSignal(101, result);
                                     if (result.success) {
                                       // Deduct balance and create completed order
                                       await handlePlacePremiumOrder(101, `NID: ${autoSignNid}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`);
@@ -2948,6 +3164,7 @@ Mobile-
                                       alert(`API Error (${response.status}): সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।`);
                                       return;
                                     }
+                                    handleProviderRateSignal(102, result);
                                     if (result.success) {
                                       const pdfUrl = result.data?.pdfUrl || result.data?.documentUrl || (result.data?.details ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.details, null, 2))}` : '');
                                       if (pdfUrl) {
@@ -3186,6 +3403,7 @@ Mobile-
                                       alert(`API Error (${response.status}): সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।`);
                                       return;
                                     }
+                                    handleProviderRateSignal(103, result);
                                     if (result.success) {
                                       const pdfUrl = result.data?.pdfUrl || result.data?.documentUrl || (result.data?.result ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.result, null, 2))}` : '');
                                       if (pdfUrl) {
@@ -3439,6 +3657,7 @@ Mobile-
                                       alert(`API Error (${response.status}): Server returned an invalid response. Please check your deployment/backend.`);
                                       return;
                                     }
+                                    handleProviderRateSignal(104, result);
                                     if (result.success) {
                                       const pdfUrl = result.data?.pdfUrl || (result.data?.result ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.result, null, 2))}` : '');
                                       if (pdfUrl) {
@@ -3756,6 +3975,7 @@ Mobile-
                                       alert(`API Error (${response.status}): সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।`);
                                       return;
                                     }
+                                    handleProviderRateSignal(111, result);
                                     if (result.success) {
                                       const pdfUrl = result.data?.pdfUrl || (result.data?.result ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.result, null, 2))}` : '');
                                       if (pdfUrl) {
@@ -3938,6 +4158,7 @@ Mobile-
                                       alert(`API Error (${response.status}): সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।`);
                                       return;
                                     }
+                                    handleProviderRateSignal(112, result);
                                     if (result.success) {
                                       const pdfUrl = result.data?.pdfUrl || (result.data?.result ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.result, null, 2))}` : '');
                                       if (pdfUrl) {
@@ -4184,6 +4405,7 @@ Mobile-
                                         alert(`API Error (${response.status}): সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।`);
                                         return;
                                       }
+                                      handleProviderRateSignal(113, result);
                                       if (result.success) {
                                         const pdfUrl = result.data?.pdfUrl || (result.data?.result ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.result, null, 2))}` : '');
                                         if (pdfUrl) {
@@ -4226,6 +4448,791 @@ Mobile-
                                   <Play className="w-4 h-4 fill-current" />
                                 )}
                                 Submit & Set Password
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  {/* Server Copy Official (NID Verify) Card */}
+                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative lg:col-span-2">
+                    {globalSettings?.isNidVerifyMaintenance && (
+                      <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-[2px] z-20 flex flex-col items-center justify-center p-6 text-center">
+                        <div className="w-12 h-12 bg-red-500/20 rounded-full flex items-center justify-center mb-3">
+                          <Server className="w-6 h-6 text-red-500 animate-pulse" />
+                        </div>
+                        <h4 className="text-white font-bold text-lg">সার্ভার মেইনটেন্যান্স</h4>
+                        <p className="text-slate-300 text-xs mt-1">সার্ভারের কাজ চলছে, কিছুক্ষণ পর আবার চেষ্টা করুন।</p>
+                      </div>
+                    )}
+                    {!(products.find(p => p.id === 114)?.isActive ?? true) && (
+                      <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
+                        <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
+                          <AlertTriangle className="w-6 h-6 text-amber-500" />
+                        </div>
+                        <h4 className="text-white font-bold text-lg">কাজ বন্ধ আছে</h4>
+                        <p className="text-slate-300 text-xs mt-1">এই সার্ভিসটি সাময়িকভাবে বন্ধ রাখা হয়েছে।</p>
+                      </div>
+                    )}
+                    <div className="p-6 border-b border-slate-200 flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-xl font-bold text-teal-600 flex items-center gap-2">
+                          <FileText className="w-6 h-6" />
+                          সার্ভার কপি (Server Copy)
+                        </h3>
+                        <p className="text-sm text-slate-500 mt-1">NID নম্বর ও জন্ম তারিখ দিয়ে সরাসরি অফিশিয়াল সার্ভার কপি PDF বের করুন।</p>
+                      </div>
+                      <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200 whitespace-nowrap">
+                        ৳{calculatePrice(products.find(p => p.id === 114)?.price || 35, products.find(p => p.id === 114))}
+                      </span>
+                    </div>
+                    <div className="p-6 space-y-6">
+                      {(() => {
+                        const { status, order } = getServiceStatus(114);
+                        if (status === 'processing') {
+                          return (
+                            <div className="flex flex-col items-center justify-center p-8 text-center space-y-4 min-h-[200px]">
+                              <div className="relative">
+                                <div className="w-16 h-16 border-4 border-slate-100 border-t-teal-600 rounded-full animate-spin" />
+                                <FileText className="w-6 h-6 text-teal-600 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-pulse" />
+                              </div>
+                              <div className="space-y-2">
+                                <h4 className="text-lg font-bold text-slate-800 animate-pulse uppercase tracking-tight">অর্ডার যাচাই চলছে...</h4>
+                                <p className="text-xs text-slate-500 leading-relaxed font-medium">
+                                  আপনার সার্ভার কপি অনুরোধটি প্রক্রিয়াধীন। <br />
+                                  দয়া করে কিছুক্ষণ অপেক্ষা করুন।
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        }
+                        if (status === 'completed' && order) {
+                          const cardServerCopyData = extractServerCopyDataFromOrder(order);
+                          return (
+                            <div className="flex flex-col items-center justify-center p-8 text-center space-y-4 min-h-[200px] animate-in fade-in zoom-in duration-300">
+                              <div className="w-16 h-16 bg-teal-50 rounded-full flex items-center justify-center mb-2">
+                                <CheckCircle2 className="w-8 h-8 text-teal-600" />
+                              </div>
+                              <div className="space-y-1">
+                                <h4 className="text-lg font-bold text-slate-900 uppercase">সার্ভার কপি প্রস্তুত!</h4>
+                                <p className="text-xs text-slate-500 font-medium">আপনার সার্ভার কপি ফাইলটি এখন প্রিভিউ ও ডাউনলোডের জন্য প্রস্তুত।</p>
+                              </div>
+                              {(order.resultFile || cardServerCopyData) && (
+                                <div className="flex flex-col w-full max-w-sm gap-2 mt-2">
+                                  {cardServerCopyData && (
+                                    <button
+                                      onClick={() => handleSecureDownload(order, 'view')}
+                                      className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-emerald-500/20 cursor-pointer"
+                                    >
+                                      <Eye className="w-5 h-5" />
+                                      সার্ভার কপি দেখুন ও প্রিন্ট করুন
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={() => handleSecureDownload(order, 'resultFile')}
+                                    disabled={downloadingOrderId === order.id}
+                                    className="w-full flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-teal-500/20 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {downloadingOrderId === order.id ? (
+                                      <Loader2 className="w-5 h-5 animate-spin" />
+                                    ) : (
+                                      <Download className="w-5 h-5" />
+                                    )}
+                                    {cardServerCopyData ? 'মূল PDF ডাউনলোড করুন' : 'ফাইল ডাউনলোড করুন'}
+                                  </button>
+                                </div>
+                              )}
+                              {order.successLink && (
+                                <button
+                                  onClick={() => handleSecureDownload(order, 'successLink')}
+                                  disabled={downloadingOrderId === order.id}
+                                  className="w-full max-w-sm flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-teal-500/20 disabled:opacity-50 cursor-pointer"
+                                >
+                                  {downloadingOrderId === order.id ? (
+                                    <Loader2 className="w-5 h-5 animate-spin" />
+                                  ) : (
+                                    <Download className="w-5 h-5" />
+                                  )}
+                                  ডাউনলোড করুন
+                                </button>
+                              )}
+                              <button
+                                onClick={() => setDismissedCompletedServices(prev => [...prev, 114])}
+                                className="text-xs font-bold text-slate-400 hover:text-teal-600 transition-colors pt-2 underline underline-offset-4"
+                              >
+                                নতুন অর্ডার করুন
+                              </button>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="space-y-5">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                              <div className="space-y-2">
+                                <label className="block text-xs font-bold text-slate-700">
+                                  এনআইডি নম্বর (NID) <span className="text-red-500">*</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  value={nidVerifyNumber || ''}
+                                  onChange={(e) => setNidVerifyNumber(e.target.value)}
+                                  placeholder="যেমন: 4635487988 বা ১৭ সংখ্যার পিন"
+                                  className="w-full border border-slate-200 rounded-xl px-4 py-3 text-slate-800 bg-white focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all text-sm"
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <label className="block text-xs font-bold text-slate-700">
+                                  জন্ম তারিখ (YYYY-MM-DD) <span className="text-red-500">*</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  value={nidVerifyDob || ''}
+                                  onChange={(e) => setNidVerifyDob(e.target.value)}
+                                  placeholder="যেমন: 1995-05-26"
+                                  className="w-full border border-slate-200 rounded-xl px-4 py-3 text-slate-800 bg-white focus:ring-2 focus:ring-teal-500 focus:border-teal-500 outline-none transition-all text-sm"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-slate-100">
+                              <p className="text-xs font-bold text-slate-500">
+                                চার্জ কাটা হবে: <span className="text-slate-800">৳{calculatePrice(products.find(p => p.id === 114)?.price || 35, products.find(p => p.id === 114))}</span>
+                              </p>
+                              <button
+                                onClick={async () => {
+                                  const cleanNid = nidVerifyNumber.trim();
+                                  const cleanDob = nidVerifyDob.trim();
+                                  if (!cleanNid || !cleanDob) {
+                                    alert('দয়া করে এনআইডি নম্বর এবং জন্ম তারিখ (YYYY-MM-DD) দিন।');
+                                    return;
+                                  }
+                                  if (globalSettings?.isNidVerifyApiActive) {
+                                    setIsPlacingOrder(true);
+                                    try {
+                                      const p114 = products.find(p => p.id === 114);
+                                      const price = calculatePrice(p114?.price || 35, p114);
+                                      if (userProfile.balance < price) {
+                                        alert('অপর্যাপ্ত ব্যালেন্স! দয়া করে রিচার্জ করুন।');
+                                        setIsPlacingOrder(false);
+                                        return;
+                                      }
+
+                                      const response = await fetch('/api/service/nid-verify', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({
+                                          nid: cleanNid,
+                                          dob: cleanDob,
+                                          apiKey: (globalSettings.nidVerifyApiKey || '').trim(),
+                                          apiUrl: (globalSettings.nidVerifyApiUrl || '').trim(),
+                                          isTokenBased: globalSettings.isNidVerifyTokenBased,
+                                          tokenUrl: (globalSettings.nidVerifyTokenUrl || '').trim()
+                                        })
+                                      });
+
+                                      const rawResponseText = await response.text();
+                                      let result: any = null;
+                                      try {
+                                        result = JSON.parse(rawResponseText);
+                                      } catch {
+                                        alert(`API Error (${response.status}): সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।`);
+                                        return;
+                                      }
+                                      handleProviderRateSignal(114, result);
+                                      if (result.success) {
+                                        const pdfUrl = result.data?.pdfUrl || result.data?.documentUrl || (result.data?.result ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.result, null, 2))}` : '');
+                                        if (pdfUrl) {
+                                          setSuccessLink(pdfUrl);
+                                        }
+                                        const safeSummaryData = stripLargeStrings(result.data);
+                                        const orderText = `NID: ${cleanNid}\nDOB: ${cleanDob}\n\nAPI Result:\n${JSON.stringify(safeSummaryData, null, 2)}`;
+                                        const createdOrderId = await handlePlacePremiumOrder(
+                                          114,
+                                          orderText,
+                                          pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : { status: 'completed' }
+                                        );
+                                        const scOrderObj: Order = {
+                                          id: typeof createdOrderId === 'string' ? createdOrderId : `nidv_${cleanNid}`,
+                                          uid: userProfile.uid,
+                                          userEmail: userProfile.email,
+                                          serviceId: 114,
+                                          serviceTitle: 'সার্ভার কপি (অফিশিয়াল)',
+                                          status: 'completed',
+                                          data: orderText,
+                                          resultFile: pdfUrl || undefined,
+                                          price: price,
+                                          createdAt: null
+                                        };
+                                        const parsedServerCopy = extractServerCopyDataFromOrder(scOrderObj);
+                                        if (parsedServerCopy && !pdfUrl.startsWith('data:application/pdf')) {
+                                          setPreviewModal({
+                                            order: scOrderObj,
+                                            url: '',
+                                            title: 'এনআইডি সার্ভার কপি',
+                                            isOneTime: false,
+                                            isImage: false,
+                                            nidData: null,
+                                            tinData: null,
+                                            serverCopyData: parsedServerCopy,
+                                            autoDownload: false
+                                          });
+                                        }
+                                        setNidVerifyNumber('');
+                                        setNidVerifyDob('');
+                                      } else {
+                                        alert(`API Error: ${result.error || 'Unknown error'}`);
+                                      }
+                                    } catch (error: any) {
+                                      alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
+                                    } finally {
+                                      setIsPlacingOrder(false);
+                                    }
+                                  } else {
+                                    const success = await handlePlacePremiumOrder(114, `NID: ${cleanNid}\nDOB: ${cleanDob}`);
+                                    if (success) {
+                                      setNidVerifyNumber('');
+                                      setNidVerifyDob('');
+                                    }
+                                  }
+                                }}
+                                disabled={!nidVerifyNumber.trim() || !nidVerifyDob.trim() || isPlacingOrder || !(products.find(p => p.id === 114)?.isActive ?? true) || globalSettings?.isNidVerifyMaintenance}
+                                className="bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-teal-500/20 whitespace-nowrap"
+                              >
+                                {isPlacingOrder ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <FileText className="w-4 h-4" />
+                                )}
+                                সার্ভার কপি বের করুন (৳{calculatePrice(products.find(p => p.id === 114)?.price || 35, products.find(p => p.id === 114))})
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  {/* NID to TIN Checker Card */}
+                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative lg:col-span-2">
+                    {globalSettings?.isNidToTinMaintenance && (
+                      <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-[2px] z-20 flex flex-col items-center justify-center p-6 text-center">
+                        <div className="w-12 h-12 bg-red-500/20 rounded-full flex items-center justify-center mb-3">
+                          <Server className="w-6 h-6 text-red-500 animate-pulse" />
+                        </div>
+                        <h4 className="text-white font-bold text-lg">সার্ভার মেইনটেন্যান্স</h4>
+                        <p className="text-slate-300 text-xs mt-1">সার্ভারের কাজ চলছে, কিছুক্ষণ পর আবার চেষ্টা করুন।</p>
+                      </div>
+                    )}
+                    {!(products.find(p => p.id === 115)?.isActive ?? true) && (
+                      <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
+                        <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
+                          <AlertTriangle className="w-6 h-6 text-amber-500" />
+                        </div>
+                        <h4 className="text-white font-bold text-lg">কাজ বন্ধ আছে</h4>
+                        <p className="text-slate-300 text-xs mt-1">এই সার্ভিসটি সাময়িকভাবে বন্ধ রাখা হয়েছে।</p>
+                      </div>
+                    )}
+                    <div className="p-6 border-b border-slate-200 flex items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-xl font-bold text-amber-600 flex items-center gap-2">
+                          <FileSearch className="w-6 h-6" />
+                          NID to TIN Checker
+                        </h3>
+                        <p className="text-sm text-slate-500 mt-1">এনআইডি নম্বর দিয়ে সরাসরি TIN নম্বর ও টিন সংক্রান্ত তথ্য যাচাই করুন।</p>
+                      </div>
+                      <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
+                        ৳{calculatePrice(products.find(p => p.id === 115)?.price || 15, products.find(p => p.id === 115))}
+                      </span>
+                    </div>
+                    <div className="p-6 space-y-6">
+                      {(() => {
+                        const { status, order } = getServiceStatus(115);
+                        if (status === 'processing') {
+                          return (
+                            <div className="flex flex-col items-center justify-center p-8 text-center space-y-4 min-h-[200px]">
+                              <div className="relative">
+                                <div className="w-16 h-16 border-4 border-slate-100 border-t-amber-600 rounded-full animate-spin" />
+                                <FileSearch className="w-6 h-6 text-amber-600 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-pulse" />
+                              </div>
+                              <div className="space-y-2">
+                                <h4 className="text-lg font-bold text-slate-800 animate-pulse uppercase tracking-tight">অর্ডার যাচাই চলছে...</h4>
+                                <p className="text-xs text-slate-500 leading-relaxed font-medium">
+                                  আপনার NID to TIN Checker অনুরোধটি প্রক্রিয়াধীন। <br />
+                                  দয়া করে কিছুক্ষণ অপেক্ষা করুন।
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        }
+                        if (status === 'completed' && order) {
+                          let parsedObj: any = null;
+                          try {
+                            if (order.resultFile?.startsWith('data:application/json')) {
+                              const commaIdx = order.resultFile.indexOf(',');
+                              if (commaIdx !== -1) {
+                                const header = order.resultFile.slice(0, commaIdx);
+                                const body = order.resultFile.slice(commaIdx + 1);
+                                const jsonText = header.includes(';base64') ? atob(body) : decodeURIComponent(body);
+                                parsedObj = JSON.parse(jsonText);
+                              }
+                            } else if (order.data) {
+                              const firstBrace = order.data.indexOf('{');
+                              const lastBrace = order.data.lastIndexOf('}');
+                              if (firstBrace !== -1 && lastBrace > firstBrace) {
+                                parsedObj = JSON.parse(order.data.slice(firstBrace, lastBrace + 1));
+                              }
+                            }
+                          } catch {}
+                          const innerData = parsedObj?.result?.data ?? parsedObj?.result ?? parsedObj?.data ?? parsedObj;
+                          const foundTin = String(
+                            innerData?.tin ||
+                            innerData?.TIN ||
+                            innerData?.tinNumber ||
+                            innerData?.tin_number ||
+                            innerData?.tin_no ||
+                            parsedObj?.tin ||
+                            ''
+                          ).trim();
+                          const cardTinData = extractTinDataFromOrder(order);
+                          const displayPairs =
+                            innerData && typeof innerData === 'object' && !Array.isArray(innerData)
+                              ? Object.entries(innerData).filter(
+                                  ([k, v]) =>
+                                    v !== null &&
+                                    v !== undefined &&
+                                    v !== '' &&
+                                    typeof v !== 'object' &&
+                                    !['pdfUrl', 'documentUrl', 'qr', 'QR', 'photo', 'photoDataUrl'].includes(k)
+                                ).slice(0, 10)
+                              : [];
+
+                          return (
+                            <div className="flex flex-col items-center justify-center p-6 text-center space-y-4 min-h-[200px] animate-in fade-in zoom-in duration-300">
+                              <div className="w-16 h-16 bg-amber-50 rounded-full flex items-center justify-center mb-1">
+                                <CheckCircle2 className="w-8 h-8 text-amber-600" />
+                              </div>
+                              <div className="space-y-1">
+                                <h4 className="text-lg font-bold text-slate-900 uppercase">তথ্য পাওয়া গেছে!</h4>
+                                <p className="text-xs text-slate-500 font-medium">NID থেকে TIN যাচাই ফলাফল নিচে দেওয়া হলো।</p>
+                              </div>
+
+                              {foundTin && (
+                                <div className="w-full max-w-md bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-center justify-between gap-3">
+                                  <div className="text-left">
+                                    <p className="text-[11px] font-bold text-amber-700 uppercase">পাওয়া TIN নম্বর</p>
+                                    <p className="text-xl font-black text-slate-900 tracking-wider font-mono">{foundTin}</p>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      navigator.clipboard.writeText(foundTin);
+                                      alert('TIN নম্বর কপি হয়েছে!');
+                                    }}
+                                    className="px-3 py-2 bg-white hover:bg-amber-100 text-amber-700 border border-amber-300 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                                  >
+                                    <Copy className="w-3.5 h-3.5" />
+                                    কপি
+                                  </button>
+                                </div>
+                              )}
+
+                              {displayPairs.length > 0 && (
+                                <div className="w-full max-w-md bg-slate-50 border border-slate-200 rounded-xl p-3 text-left space-y-1.5">
+                                  {displayPairs.map(([k, v]) => (
+                                    <div key={k} className="flex items-start justify-between gap-2 text-xs border-b border-slate-100 last:border-0 pb-1 last:pb-0">
+                                      <span className="font-bold text-slate-500 capitalize">{k}:</span>
+                                      <span className="font-semibold text-slate-800 text-right break-all">{String(v)}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+
+                              {(order.resultFile || order.successLink) && (
+                                <div className="flex flex-col w-full max-w-sm gap-2 mt-1">
+                                  {cardTinData && (
+                                    <button
+                                      onClick={() => handleSecureDownload(order, 'view')}
+                                      className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 px-4 rounded-xl transition-all cursor-pointer"
+                                    >
+                                      <Eye className="w-4 h-4" />
+                                      TIN সার্টিফিকেট প্রিভিউ
+                                    </button>
+                                  )}
+                                  <button
+                                    onClick={() => handleSecureDownload(order, order.resultFile ? 'resultFile' : 'successLink')}
+                                    disabled={downloadingOrderId === order.id}
+                                    className="w-full flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-amber-500/20 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {downloadingOrderId === order.id ? (
+                                      <Loader2 className="w-5 h-5 animate-spin" />
+                                    ) : (
+                                      <Download className="w-5 h-5" />
+                                    )}
+                                    ফলাফল ডাউনলোড করুন
+                                  </button>
+                                </div>
+                              )}
+
+                              <button
+                                onClick={() => setDismissedCompletedServices(prev => [...prev, 115])}
+                                className="text-xs font-bold text-slate-400 hover:text-amber-600 transition-colors pt-2 underline underline-offset-4"
+                              >
+                                নতুন করে চেক করুন
+                              </button>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="space-y-5">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                              <div className="space-y-2">
+                                <label className="block text-xs font-bold text-slate-700">
+                                  এনআইডি নম্বর (NID Number) <span className="text-red-500">*</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  value={nidToTinNid || ''}
+                                  onChange={(e) => setNidToTinNid(e.target.value)}
+                                  placeholder="যেমন: 4635487988 বা ১৭ সংখ্যার পিন"
+                                  className="w-full border border-slate-200 rounded-xl px-4 py-3 text-slate-800 bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all text-sm"
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <label className="block text-xs font-bold text-slate-700">
+                                  জন্ম তারিখ (ঐচ্ছিক / Optional)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={nidToTinDob || ''}
+                                  onChange={(e) => setNidToTinDob(e.target.value)}
+                                  placeholder="YYYY-MM-DD (প্রয়োজন না হলে খালি রাখুন)"
+                                  className="w-full border border-slate-200 rounded-xl px-4 py-3 text-slate-800 bg-white focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all text-sm"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-slate-100">
+                              <p className="text-xs font-bold text-slate-500">
+                                চার্জ কাটা হবে: <span className="text-slate-800">৳{calculatePrice(products.find(p => p.id === 115)?.price || 15, products.find(p => p.id === 115))}</span>
+                              </p>
+                              <button
+                                onClick={async () => {
+                                  const cleanNid = nidToTinNid.trim();
+                                  const cleanDob = nidToTinDob.trim();
+                                  if (!cleanNid) {
+                                    alert('দয়া করে এনআইডি নম্বর দিন।');
+                                    return;
+                                  }
+                                  if (globalSettings?.isNidToTinApiActive) {
+                                    setIsPlacingOrder(true);
+                                    try {
+                                      const p115 = products.find(p => p.id === 115);
+                                      const price = calculatePrice(p115?.price || 15, p115);
+                                      if (userProfile.balance < price) {
+                                        alert('অপর্যাপ্ত ব্যালেন্স! দয়া করে রিচার্জ করুন।');
+                                        setIsPlacingOrder(false);
+                                        return;
+                                      }
+
+                                      const response = await fetch('/api/service/nid-to-tin', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({
+                                          nid: cleanNid,
+                                          dob: cleanDob,
+                                          apiKey: (globalSettings.nidToTinApiKey || '').trim(),
+                                          apiUrl: (globalSettings.nidToTinApiUrl || '').trim(),
+                                          isTokenBased: globalSettings.isNidToTinTokenBased,
+                                          tokenUrl: (globalSettings.nidToTinTokenUrl || '').trim()
+                                        })
+                                      });
+
+                                      const rawResponseText = await response.text();
+                                      let result: any = null;
+                                      try {
+                                        result = JSON.parse(rawResponseText);
+                                      } catch {
+                                        alert(`API Error (${response.status}): সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।`);
+                                        return;
+                                      }
+                                      handleProviderRateSignal(115, result);
+                                      if (result.success) {
+                                        const pdfUrl = result.data?.pdfUrl || result.data?.documentUrl || (result.data?.result ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.result, null, 2))}` : '');
+                                        if (pdfUrl) {
+                                          setSuccessLink(pdfUrl);
+                                        }
+                                        const safeSummaryData = stripLargeStrings(result.data);
+                                        const orderText = `${cleanDob ? `NID: ${cleanNid}\nDOB: ${cleanDob}` : `NID: ${cleanNid}`}\n\nAPI Result:\n${JSON.stringify(safeSummaryData, null, 2)}`;
+                                        await handlePlacePremiumOrder(
+                                          115,
+                                          orderText,
+                                          pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : { status: 'completed' }
+                                        );
+                                        setNidToTinNid('');
+                                        setNidToTinDob('');
+                                      } else {
+                                        alert(`API Error: ${result.error || 'Unknown error'}`);
+                                      }
+                                    } catch (error: any) {
+                                      alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
+                                    } finally {
+                                      setIsPlacingOrder(false);
+                                    }
+                                  } else {
+                                    const orderText = cleanDob ? `NID: ${cleanNid}\nDOB: ${cleanDob}` : `NID: ${cleanNid}`;
+                                    const success = await handlePlacePremiumOrder(115, orderText);
+                                    if (success) {
+                                      setNidToTinNid('');
+                                      setNidToTinDob('');
+                                    }
+                                  }
+                                }}
+                                disabled={!nidToTinNid.trim() || isPlacingOrder || !(products.find(p => p.id === 115)?.isActive ?? true) || globalSettings?.isNidToTinMaintenance}
+                                className="bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-amber-500/20 whitespace-nowrap"
+                              >
+                                {isPlacingOrder ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <FileSearch className="w-4 h-4" />
+                                )}
+                                TIN চেক করুন (৳{calculatePrice(products.find(p => p.id === 115)?.price || 15, products.find(p => p.id === 115))})
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  {/* Nagad PIN Reset Card */}
+                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative lg:col-span-2">
+                    {globalSettings?.isNagadPinResetMaintenance && (
+                      <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-[2px] z-20 flex flex-col items-center justify-center p-6 text-center">
+                        <div className="w-12 h-12 bg-red-500/20 rounded-full flex items-center justify-center mb-3">
+                          <Server className="w-6 h-6 text-red-500 animate-pulse" />
+                        </div>
+                        <h4 className="text-white font-bold text-lg">সার্ভার মেইনটেন্যান্স</h4>
+                        <p className="text-slate-300 text-xs mt-1">সার্ভারের কাজ চলছে, কিছুক্ষণ পর আবার চেষ্টা করুন।</p>
+                      </div>
+                    )}
+                    {!(products.find(p => p.id === 116)?.isActive ?? true) && (
+                      <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
+                        <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
+                          <AlertTriangle className="w-6 h-6 text-amber-500" />
+                        </div>
+                        <h4 className="text-white font-bold text-lg">কাজ বন্ধ আছে</h4>
+                        <p className="text-slate-300 text-xs mt-1">এই সার্ভিসটি সাময়িকভাবে বন্ধ রাখা হয়েছে।</p>
+                      </div>
+                    )}
+                    <div className="p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xl font-bold text-slate-900 flex items-center gap-2.5">
+                        <Key className="w-5 h-5 text-orange-500" />
+                        নগদ পিন রিসেট ফরম (Nagad PIN Reset)
+                      </h3>
+                      <span className="text-xs font-bold px-3 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
+                        24/7 Instant Auto Dispatch
+                      </span>
+                    </div>
+                    <div className="p-6 space-y-6">
+                      {(() => {
+                        const { status, order } = getServiceStatus(116);
+                        if (status === 'processing') {
+                          return (
+                            <div className="flex flex-col items-center justify-center p-8 text-center space-y-4 min-h-[200px]">
+                              <div className="relative">
+                                <div className="w-16 h-16 border-4 border-slate-100 border-t-orange-600 rounded-full animate-spin" />
+                                <Key className="w-6 h-6 text-orange-600 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-pulse" />
+                              </div>
+                              <div className="space-y-2">
+                                <h4 className="text-lg font-bold text-slate-800 animate-pulse uppercase tracking-tight">অর্ডার যাচাই চলছে...</h4>
+                                <p className="text-xs text-slate-500 leading-relaxed font-medium">
+                                  আপনার নগদ পিন রিসেট রিকোয়েস্ট প্রক্রিয়াধীন। <br />
+                                  দয়া করে কিছুক্ষণ অপেক্ষা করুন।
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        }
+                        if (status === 'completed' && order) {
+                          let parsedObj: any = null;
+                          try {
+                            if (order.resultFile?.startsWith('data:application/json')) {
+                              const commaIdx = order.resultFile.indexOf(',');
+                              if (commaIdx !== -1) {
+                                const header = order.resultFile.slice(0, commaIdx);
+                                const body = order.resultFile.slice(commaIdx + 1);
+                                const jsonText = header.includes(';base64') ? atob(body) : decodeURIComponent(body);
+                                parsedObj = JSON.parse(jsonText);
+                              }
+                            } else if (order.data) {
+                              const firstBrace = order.data.indexOf('{');
+                              const lastBrace = order.data.lastIndexOf('}');
+                              if (firstBrace !== -1 && lastBrace > firstBrace) {
+                                parsedObj = JSON.parse(order.data.slice(firstBrace, lastBrace + 1));
+                              }
+                            }
+                          } catch {}
+                          const innerData = parsedObj?.result?.data ?? parsedObj?.result ?? parsedObj?.data ?? parsedObj;
+                          const displayPairs =
+                            innerData && typeof innerData === 'object' && !Array.isArray(innerData)
+                              ? Object.entries(innerData).filter(
+                                  ([k, v]) =>
+                                    v !== null &&
+                                    v !== undefined &&
+                                    v !== '' &&
+                                    typeof v !== 'object' &&
+                                    !['pdfUrl', 'documentUrl'].includes(k)
+                                ).slice(0, 8)
+                              : [];
+
+                          return (
+                            <div className="flex flex-col items-center justify-center p-6 text-center space-y-4 min-h-[200px] animate-in fade-in zoom-in duration-300">
+                              <div className="w-16 h-16 bg-orange-50 rounded-full flex items-center justify-center mb-1">
+                                <CheckCircle2 className="w-8 h-8 text-orange-600" />
+                              </div>
+                              <div className="space-y-1">
+                                <h4 className="text-lg font-bold text-slate-900 uppercase">পিন রিসেট সম্পন্ন হয়েছে!</h4>
+                                <p className="text-xs text-slate-500 font-medium">আপনার নগদ পিন রিসেট রিকোয়েস্ট সফলভাবে প্রসেস হয়েছে।</p>
+                              </div>
+                              {displayPairs.length > 0 && (
+                                <div className="w-full max-w-md bg-slate-50 border border-slate-200 rounded-xl p-3 text-left space-y-1.5">
+                                  {displayPairs.map(([k, v]) => (
+                                    <div key={k} className="flex items-start justify-between gap-2 text-xs border-b border-slate-100 last:border-0 pb-1 last:pb-0">
+                                      <span className="font-bold text-slate-500 capitalize">{k}:</span>
+                                      <span className="font-semibold text-slate-800 text-right break-all">{String(v)}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                              {(order.resultFile || order.successLink) && (
+                                <button
+                                  onClick={() => handleSecureDownload(order, order.resultFile ? 'resultFile' : 'successLink')}
+                                  disabled={downloadingOrderId === order.id}
+                                  className="w-full max-w-sm flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-orange-500/20 disabled:opacity-50 cursor-pointer"
+                                >
+                                  {downloadingOrderId === order.id ? (
+                                    <Loader2 className="w-5 h-5 animate-spin" />
+                                  ) : (
+                                    <Download className="w-5 h-5" />
+                                  )}
+                                  ফলাফল ডাউনলোড করুন
+                                </button>
+                              )}
+                              <button
+                                onClick={() => setDismissedCompletedServices(prev => [...prev, 116])}
+                                className="text-xs font-bold text-slate-400 hover:text-orange-600 transition-colors pt-2 underline underline-offset-4"
+                              >
+                                নতুন রিকোয়েস্ট পাঠান
+                              </button>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="space-y-6">
+                            <div className="max-w-lg space-y-2">
+                              <label className="block text-sm font-bold text-slate-800">
+                                নগদ অ্যাকাউন্ট নম্বর (Mobile Number) <span className="text-red-500">*</span>
+                              </label>
+                              <div className="flex items-center border border-slate-200 rounded-2xl px-4 py-3 bg-white focus-within:ring-2 focus-within:ring-orange-500 focus-within:border-orange-500 transition-all">
+                                <span className="text-slate-400 font-bold text-sm pr-3 select-none">+88</span>
+                                <input
+                                  type="tel"
+                                  maxLength={14}
+                                  value={nagadPinResetMobile || ''}
+                                  onChange={(e) => setNagadPinResetMobile(e.target.value)}
+                                  placeholder="0187XXXXXXX"
+                                  className="w-full text-slate-800 bg-transparent outline-none text-sm font-medium tracking-wide"
+                                />
+                              </div>
+                              <p className="text-xs text-slate-400 font-medium">
+                                সঠিক ১১ ডিজিটের নগদ অ্যাকাউন্ট নম্বর লিখুন (যেমন: 01870000000)
+                              </p>
+                            </div>
+
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-slate-100">
+                              <p className="text-sm font-bold text-slate-500">
+                                Wallet deduction: <span className="text-slate-800">৳{calculatePrice(products.find(p => p.id === 116)?.price || 100, products.find(p => p.id === 116))}</span>
+                              </p>
+                              <button
+                                onClick={async () => {
+                                  const rawDigits = nagadPinResetMobile.replace(/[^0-9]/g, '');
+                                  const cleanMobile = rawDigits.startsWith('8801') ? rawDigits.slice(2) : rawDigits;
+                                  if (!/^01\d{9}$/.test(cleanMobile)) {
+                                    alert('দয়া করে সঠিক ১১ ডিজিটের নগদ অ্যাকাউন্ট নম্বর লিখুন (যেমন: 01870000000)।');
+                                    return;
+                                  }
+                                  if (globalSettings?.isNagadPinResetApiActive) {
+                                    setIsPlacingOrder(true);
+                                    try {
+                                      const p116 = products.find(p => p.id === 116);
+                                      const price = calculatePrice(p116?.price || 100, p116);
+                                      if (userProfile.balance < price) {
+                                        alert('অপর্যাপ্ত ব্যালেন্স! দয়া করে রিচার্জ করুন।');
+                                        setIsPlacingOrder(false);
+                                        return;
+                                      }
+
+                                      const response = await fetch('/api/service/nagad-pin-reset', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({
+                                          mobile: cleanMobile,
+                                          apiKey: (globalSettings.nagadPinResetApiKey || '').trim(),
+                                          apiUrl: (globalSettings.nagadPinResetApiUrl || '').trim(),
+                                          isTokenBased: globalSettings.isNagadPinResetTokenBased,
+                                          tokenUrl: (globalSettings.nagadPinResetTokenUrl || '').trim()
+                                        })
+                                      });
+
+                                      const rawResponseText = await response.text();
+                                      let result: any = null;
+                                      try {
+                                        result = JSON.parse(rawResponseText);
+                                      } catch {
+                                        alert(`API Error (${response.status}): সার্ভার থেকে সঠিক রেসপন্স পাওয়া যায়নি।`);
+                                        return;
+                                      }
+                                      handleProviderRateSignal(116, result);
+                                      if (result.success) {
+                                        const pdfUrl = result.data?.pdfUrl || result.data?.documentUrl || (result.data?.result ? `data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(result.data.result, null, 2))}` : '');
+                                        if (pdfUrl) {
+                                          setSuccessLink(pdfUrl);
+                                        }
+                                        const safeSummaryData = stripLargeStrings(result.data);
+                                        const orderText = `Mobile Number: ${cleanMobile}\n\nAPI Result:\n${JSON.stringify(safeSummaryData, null, 2)}`;
+                                        await handlePlacePremiumOrder(
+                                          116,
+                                          orderText,
+                                          pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : { status: 'completed' }
+                                        );
+                                        setNagadPinResetMobile('');
+                                        alert('নগদ পিন রিসেট রিকোয়েস্ট সফলভাবে পাঠানো হয়েছে!');
+                                      } else {
+                                        alert(`API Error: ${result.error || 'Unknown error'}`);
+                                      }
+                                    } catch (error: any) {
+                                      alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
+                                    } finally {
+                                      setIsPlacingOrder(false);
+                                    }
+                                  } else {
+                                    const success = await handlePlacePremiumOrder(116, `Mobile Number: ${cleanMobile}`);
+                                    if (success) {
+                                      setNagadPinResetMobile('');
+                                    }
+                                  }
+                                }}
+                                disabled={!nagadPinResetMobile.trim() || isPlacingOrder || !(products.find(p => p.id === 116)?.isActive ?? true) || globalSettings?.isNagadPinResetMaintenance}
+                                className="bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-orange-500/20 whitespace-nowrap"
+                              >
+                                {isPlacingOrder ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <Send className="w-4 h-4" />
+                                )}
+                                পিন রিসেট রিকোয়েস্ট পাঠান
                               </button>
                             </div>
                           </div>

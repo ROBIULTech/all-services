@@ -91,7 +91,12 @@ export function extractTinDataFromOrder(order?: Order | null): TinCertificateDat
         const jsonText = header.includes(';base64') ? atob(body) : decodeURIComponent(body);
         const parsed = JSON.parse(jsonText);
         const normalized = normalizeTinPayload(parsed);
-        if (normalized) return normalized;
+        if (normalized) {
+          if (order.serviceId === 115 && !(normalized.nameEn && (normalized.taxZone || normalized.taxCircle))) {
+            return null;
+          }
+          return normalized;
+        }
       }
     } catch {
       // fallback to order.data
@@ -107,7 +112,12 @@ export function extractTinDataFromOrder(order?: Order | null): TinCertificateDat
         const jsonSlice = order.data.slice(firstBrace, lastBrace + 1);
         const parsed = JSON.parse(jsonSlice);
         const normalized = normalizeTinPayload(parsed);
-        if (normalized) return normalized;
+        if (normalized) {
+          if (order.serviceId === 115 && !(normalized.nameEn && (normalized.taxZone || normalized.taxCircle))) {
+            return null;
+          }
+          return normalized;
+        }
       } catch {
         // ignore parse error
       }

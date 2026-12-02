@@ -556,9 +556,13 @@ export async function getApp() {
       if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
       const host = parsed.hostname.toLowerCase();
       if (
+        !host ||
         host === "localhost" ||
         host === "127.0.0.1" ||
         host === "::1" ||
+        host === "0.0.0.0" ||
+        host.endsWith(".local") ||
+        host.endsWith(".internal") ||
         host.startsWith("10.") ||
         host.startsWith("192.168.") ||
         host.startsWith("169.254.") ||
@@ -570,6 +574,76 @@ export async function getApp() {
     } catch {
       return null;
     }
+  };
+
+  const extractProviderMeta = (parsedJson: any, errorText?: string) => {
+    const pickNum = (...vals: any[]): number | undefined => {
+      for (const v of vals) {
+        if (v === null || v === undefined || v === "") continue;
+        const n = typeof v === "number" ? v : Number(String(v).replace(/[^0-9.-]/g, ""));
+        if (Number.isFinite(n) && n >= 0 && n < 1000000) return n;
+      }
+      return undefined;
+    };
+    const d = parsedJson?.data && typeof parsedJson.data === "object" ? parsedJson.data : {};
+    const m = parsedJson?.meta && typeof parsedJson.meta === "object" ? parsedJson.meta : {};
+    const b = parsedJson?.billing && typeof parsedJson.billing === "object" ? parsedJson.billing : {};
+    const detectedCost = pickNum(
+      parsedJson?.cost,
+      parsedJson?.charge,
+      parsedJson?.price,
+      parsedJson?.rate,
+      parsedJson?.fee,
+      parsedJson?.deducted,
+      parsedJson?.price_per_hit,
+      d?.cost,
+      d?.charge,
+      d?.price,
+      d?.rate,
+      d?.fee,
+      d?.deducted,
+      m?.cost,
+      m?.charge,
+      b?.cost,
+      b?.amount
+    );
+    const detectedBalance = pickNum(
+      parsedJson?.balance,
+      parsedJson?.remaining_balance,
+      parsedJson?.wallet_balance,
+      parsedJson?.credit,
+      d?.balance,
+      d?.remaining_balance,
+      m?.balance
+    );
+    const combinedErr = String(
+      errorText || parsedJson?.message || parsedJson?.error || ""
+    ).toLowerCase();
+    const isProviderBalanceLow =
+      /insufficient|low balance|no balance|recharge|credit|not enough fund|ব্যালেন্স|টাকা নেই/i.test(combinedErr) ||
+      (detectedBalance !== undefined && detectedBalance <= 0);
+    return {
+      ...(detectedCost !== undefined ? { detectedCost } : {}),
+      ...(detectedBalance !== undefined ? { detectedBalance } : {}),
+      ...(isProviderBalanceLow ? { isProviderBalanceLow: true } : {})
+    };
+  };
+
+  const parseApiPortalHtmlRates = (html: string) => {
+    const results: Array<{ slug: string; title: string; rate: number; source: "html_catalog" | "smm_services" }> = [];
+    const seen = new Set<string>();
+    const cardRe = /৳\s*([0-9]+(?:\.[0-9]+)?)[\s\S]{0,1800}?<h3[^>]*>([\s\S]*?)<\/h3>[\s\S]{0,1000}?title="(\/api\/v1\/[a-zA-Z0-9_-]+)"/gi;
+    let match: RegExpExecArray | null;
+    while ((match = cardRe.exec(html)) !== null) {
+      const rate = Number(match[1]);
+      const title = String(match[2] || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+      const slug = String(match[3] || "").trim().toLowerCase();
+      if (slug && Number.isFinite(rate) && !seen.has(slug)) {
+        seen.add(slug);
+        results.push({ slug, title: title || slug, rate, source: "html_catalog" });
+      }
+    }
+    return results;
   };
 
   app.get("/api/service/server-copy", async (req, res) => {
@@ -734,10 +808,13 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+        const providerMeta = extractProviderMeta(parsedJson);
         return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
           success: false,
           error: parsedJson?.message || parsedJson?.error || "Server Copy API returned an error",
-          details: parsedJson?.errors || undefined
+          details: parsedJson?.errors || undefined,
+          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
+          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
         });
       }
 
@@ -809,6 +886,7 @@ export async function getApp() {
         resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
       }
 
+      const providerMeta = extractProviderMeta(parsedJson);
       return res.json({
         success: true,
         data: {
@@ -817,7 +895,8 @@ export async function getApp() {
           dob: trimmedDob,
           pdfUrl: resolvedPdfUrl,
           documentUrl: resolvedPdfUrl,
-          result: payload
+          result: payload,
+          ...(Object.keys(providerMeta).length ? { _providerMeta: providerMeta } : {})
         }
       });
     } catch (error: any) {
@@ -922,10 +1001,13 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+        const providerMeta = extractProviderMeta(parsedJson);
         return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
           success: false,
           error: parsedJson?.message || parsedJson?.error || "Auto NID API returned an error",
-          details: parsedJson?.errors || undefined
+          details: parsedJson?.errors || undefined,
+          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
+          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
         });
       }
 
@@ -967,6 +1049,7 @@ export async function getApp() {
         resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
       }
 
+      const providerMeta = extractProviderMeta(parsedJson);
       return res.json({
         success: true,
         data: {
@@ -974,7 +1057,8 @@ export async function getApp() {
           nid: String(nid).trim(),
           dob: String(dob).trim(),
           pdfUrl: resolvedPdfUrl,
-          result: payload
+          result: payload,
+          ...(Object.keys(providerMeta).length ? { _providerMeta: providerMeta } : {})
         }
       });
     } catch (error: any) {
@@ -1192,10 +1276,13 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+        const providerMeta = extractProviderMeta(parsedJson);
         return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
           success: false,
           error: parsedJson?.message || parsedJson?.error || "Info Verification / Biometric Checker API returned an error",
-          details: parsedJson?.errors || undefined
+          details: parsedJson?.errors || undefined,
+          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
+          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
         });
       }
 
@@ -1242,6 +1329,7 @@ export async function getApp() {
         resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
       }
 
+      const providerMeta = extractProviderMeta(parsedJson);
       return res.json({
         success: true,
         data: {
@@ -1250,7 +1338,8 @@ export async function getApp() {
           number: trimmedNumber,
           details: payload,
           pdfUrl: resolvedPdfUrl,
-          documentUrl: resolvedPdfUrl
+          documentUrl: resolvedPdfUrl,
+          ...(Object.keys(providerMeta).length ? { _providerMeta: providerMeta } : {})
         }
       });
     } catch (error: any) {
@@ -1433,10 +1522,13 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+        const providerMeta = extractProviderMeta(parsedJson);
         return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
           success: false,
           error: parsedJson?.message || parsedJson?.error || "Voter List API returned an error",
-          details: parsedJson?.errors || undefined
+          details: parsedJson?.errors || undefined,
+          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
+          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
         });
       }
 
@@ -1481,13 +1573,15 @@ export async function getApp() {
         resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
       }
 
+      const providerMeta = extractProviderMeta(parsedJson);
       return res.json({
         success: true,
         data: {
           message: parsedJson?.message || "ভোটার লিস্ট সফলভাবে পাওয়া গেছে!",
           name: trimmedArea,
           pdfUrl: resolvedPdfUrl,
-          result: payload
+          result: payload,
+          ...(Object.keys(providerMeta).length ? { _providerMeta: providerMeta } : {})
         }
       });
     } catch (error: any) {
@@ -1690,13 +1784,15 @@ export async function getApp() {
         resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
       }
 
+      const providerMeta = extractProviderMeta(parsedJson);
       return res.json({
         success: true,
         data: {
           message: parsedJson?.message || "TIN তথ্য সফলভাবে পাওয়া গেছে!",
           tin: trimmedTin,
           pdfUrl: resolvedPdfUrl,
-          result: payload
+          result: payload,
+          ...(Object.keys(providerMeta).length ? { _providerMeta: providerMeta } : {})
         }
       });
     } catch (error: any) {
@@ -1855,10 +1951,13 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+        const providerMeta = extractProviderMeta(parsedJson);
         return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
           success: false,
           error: parsedJson?.message || parsedJson?.error || "NID User Pass Set API returned an error",
-          details: parsedJson?.errors || undefined
+          details: parsedJson?.errors || undefined,
+          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
+          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
         });
       }
 
@@ -1903,6 +2002,7 @@ export async function getApp() {
         resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
       }
 
+      const providerMeta = extractProviderMeta(parsedJson);
       return res.json({
         success: true,
         data: {
@@ -1910,7 +2010,8 @@ export async function getApp() {
           nid: trimmedNid,
           dob: trimmedDob,
           pdfUrl: resolvedPdfUrl,
-          result: payload
+          result: payload,
+          ...(Object.keys(providerMeta).length ? { _providerMeta: providerMeta } : {})
         }
       });
     } catch (error: any) {
@@ -1918,6 +2019,787 @@ export async function getApp() {
       return res.status(502).json({
         success: false,
         error: error?.message || "Failed to reach NID User Pass Set API provider"
+      });
+    }
+  });
+
+  // Full Server Copy (NID Verify) API
+  app.post("/api/service/nid-verify", async (req, res) => {
+    const { nid, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body || {};
+    const trimmedNid = String(nid || "").trim();
+    const trimmedDob = String(dob || "").trim();
+
+    if (!trimmedNid || !trimmedDob) {
+      return res.status(400).json({ success: false, error: "NID এবং জন্ম তারিখ (DOB) প্রয়োজন।" });
+    }
+
+    let resolvedApiKey = String(apiKey || process.env.NID_VERIFY_API_KEY || "").trim();
+    let resolvedApiUrl = String(apiUrl || process.env.NID_VERIFY_API_URL || "").trim();
+    let resolvedTokenBased = Boolean(isTokenBased);
+    let resolvedTokenUrl = String(tokenUrl || "").trim();
+
+    if (!resolvedApiKey || !resolvedApiUrl) {
+      try {
+        const settingsSnap = await getDoc(doc(db, "settings", "general"));
+        if (settingsSnap.exists()) {
+          const settingsData = settingsSnap.data() as any;
+          if (!resolvedApiKey && settingsData?.nidVerifyApiKey) {
+            resolvedApiKey = String(settingsData.nidVerifyApiKey).trim();
+          }
+          if (!resolvedApiUrl && settingsData?.nidVerifyApiUrl) {
+            resolvedApiUrl = String(settingsData.nidVerifyApiUrl).trim();
+          }
+          if (!isTokenBased && settingsData?.isNidVerifyTokenBased) {
+            resolvedTokenBased = Boolean(settingsData.isNidVerifyTokenBased);
+          }
+          if (!resolvedTokenUrl && settingsData?.nidVerifyTokenUrl) {
+            resolvedTokenUrl = String(settingsData.nidVerifyTokenUrl).trim();
+          }
+        }
+      } catch (err) {
+        console.warn("NID Verify Firestore settings fallback failed:", err);
+      }
+    }
+
+    const rawEndpoint = resolvedApiUrl || "https://apiprotal.com/api/v1/nid-verify";
+    let targetUrl: URL;
+    try {
+      targetUrl = new URL(rawEndpoint);
+    } catch {
+      return res.status(400).json({ success: false, error: "Invalid Server Copy (NID Verify) API Endpoint URL" });
+    }
+
+    let finalToken = resolvedApiKey;
+    if (!finalToken && !targetUrl.searchParams.has("key")) {
+      return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
+    }
+
+    if (resolvedTokenBased && resolvedTokenUrl && finalToken) {
+      const authTok = await getAccessToken("nid-verify", resolvedTokenUrl, finalToken);
+      if (authTok) finalToken = authTok;
+      else return res.status(401).json({ success: false, error: "Failed to obtain access token" });
+    }
+
+    if (!resolvedTokenBased && !targetUrl.searchParams.has("key") && finalToken) {
+      targetUrl.searchParams.set("key", finalToken);
+    }
+    targetUrl.searchParams.set("nid", trimmedNid);
+    targetUrl.searchParams.set("dob", trimmedDob);
+
+    try {
+      const reqHeaders: Record<string, string> = { Accept: "application/json, application/pdf" };
+      if (resolvedTokenBased) {
+        reqHeaders["Authorization"] = `Bearer ${finalToken}`;
+      } else if (finalToken) {
+        reqHeaders["X-API-KEY"] = finalToken;
+      }
+
+      let apiRes = await axios.get(targetUrl.toString(), {
+        headers: reqHeaders,
+        responseType: "arraybuffer",
+        timeout: 45000,
+        validateStatus: () => true
+      });
+
+      if (apiRes.status === 405) {
+        apiRes = await axios.post(
+          rawEndpoint,
+          { nid: trimmedNid, dob: trimmedDob },
+          {
+            headers: { ...reqHeaders, "Content-Type": "application/json" },
+            responseType: "arraybuffer",
+            timeout: 45000,
+            validateStatus: () => true
+          }
+        );
+      }
+
+      const buffer = Buffer.from(apiRes.data);
+      const contentType = String(apiRes.headers["content-type"] || "").toLowerCase();
+      const isPdfBinary = contentType.includes("application/pdf") || buffer.subarray(0, 5).toString("utf8") === "%PDF-";
+
+      if (isPdfBinary) {
+        let pdfResultUrl = "";
+        if (process.env.VERCEL || buffer.length <= 750 * 1024) {
+          pdfResultUrl = `data:application/pdf;base64,${buffer.toString("base64")}`;
+        } else {
+          const fileName = `nidverify_${Date.now()}.pdf`;
+          fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+          pdfResultUrl = `/uploads/${fileName}`;
+        }
+        return res.json({
+          success: true,
+          data: {
+            message: "সার্ভার কপি PDF সফলভাবে পাওয়া গেছে!",
+            nid: trimmedNid,
+            dob: trimmedDob,
+            pdfUrl: pdfResultUrl,
+            documentUrl: pdfResultUrl
+          }
+        });
+      }
+
+      const rawText = buffer.toString("utf8").trim();
+      let parsedJson: any = null;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        return res.status(apiRes.status >= 400 ? apiRes.status : 502).json({
+          success: false,
+          error: rawText.slice(0, 300) || `Unexpected response (${apiRes.status})`
+        });
+      }
+
+      if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+        const providerMeta = extractProviderMeta(parsedJson);
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
+          success: false,
+          error: parsedJson?.message || parsedJson?.error || "Server Copy (NID Verify) API returned an error",
+          details: parsedJson?.errors || undefined,
+          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
+          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
+        });
+      }
+
+      const payload = parsedJson?.data ?? parsedJson;
+      if (payload && typeof payload === "object" && !Array.isArray(payload) && !payload.photoDataUrl) {
+        const candidatePhoto = String(payload.photo || payload.image || payload.picture || payload.photoUrl || "").trim();
+        const safePhotoUrl = isSafeExternalPhotoUrl(candidatePhoto);
+        if (safePhotoUrl) {
+          try {
+            const pRes = await axios.get(safePhotoUrl.toString(), {
+              responseType: "arraybuffer",
+              timeout: 12000,
+              validateStatus: () => true
+            });
+            if (pRes.status >= 200 && pRes.status < 300) {
+              const pCt = String(pRes.headers["content-type"] || "image/jpeg").toLowerCase();
+              if (pCt.startsWith("image/")) {
+                const pBuf = Buffer.from(pRes.data);
+                if (pBuf.length > 0 && pBuf.length <= 500 * 1024) {
+                  payload.photoDataUrl = `data:${pCt};base64,${pBuf.toString("base64")}`;
+                }
+              }
+            }
+          } catch {
+            // fallback to client photo proxy
+          }
+        }
+      }
+
+      let resolvedPdfUrl: string | null = null;
+      const candidate =
+        (typeof payload === "string" ? payload : null) ||
+        payload?.documentUrl ||
+        payload?.pdfUrl ||
+        payload?.pdf_url ||
+        payload?.download_url ||
+        payload?.downloadUrl ||
+        payload?.url ||
+        payload?.pdf ||
+        payload?.link ||
+        payload?.file ||
+        payload?.file_url ||
+        parsedJson?.documentUrl ||
+        parsedJson?.pdfUrl ||
+        parsedJson?.pdf_url ||
+        parsedJson?.download_url ||
+        parsedJson?.url ||
+        parsedJson?.pdf ||
+        null;
+
+      if (typeof candidate === "string" && candidate.trim()) {
+        const trimmed = candidate.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
+          resolvedPdfUrl = trimmed;
+        } else if (trimmed.startsWith("data:application/pdf;base64,") || trimmed.startsWith("JVBERi0")) {
+          const base64Data = trimmed.replace(/^data:application\/pdf;base64,/, "");
+          if (process.env.VERCEL || base64Data.length <= 900 * 1024) {
+            resolvedPdfUrl = `data:application/pdf;base64,${base64Data}`;
+          } else {
+            const fileName = `nidverify_${Date.now()}.pdf`;
+            fs.writeFileSync(path.join(uploadsDir, fileName), Buffer.from(base64Data, "base64"));
+            resolvedPdfUrl = `/uploads/${fileName}`;
+          }
+        }
+      }
+
+      if (!resolvedPdfUrl && payload && typeof payload === "object") {
+        const jsonStr = JSON.stringify(payload, null, 2);
+        resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
+      }
+
+      const providerMeta = extractProviderMeta(parsedJson);
+      return res.json({
+        success: true,
+        data: {
+          message: parsedJson?.message || "সার্ভার কপি তথ্য সফলভাবে পাওয়া গেছে!",
+          nid: trimmedNid,
+          dob: trimmedDob,
+          pdfUrl: resolvedPdfUrl,
+          documentUrl: resolvedPdfUrl,
+          result: payload,
+          ...(Object.keys(providerMeta).length ? { _providerMeta: providerMeta } : {})
+        }
+      });
+    } catch (error: any) {
+      console.error("Server Copy (NID Verify) API Error:", error?.message || error);
+      return res.status(502).json({
+        success: false,
+        error: error?.message || "Failed to reach Server Copy API provider"
+      });
+    }
+  });
+
+  // NID to TIN Checker API
+  app.post("/api/service/nid-to-tin", async (req, res) => {
+    const { nid, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body || {};
+    const trimmedNid = String(nid || "").trim();
+    const trimmedDob = String(dob || "").trim();
+
+    if (!trimmedNid) {
+      return res.status(400).json({ success: false, error: "এনআইডি (NID) নম্বর প্রয়োজন।" });
+    }
+
+    let resolvedApiKey = String(apiKey || process.env.NID_TO_TIN_API_KEY || "").trim();
+    let resolvedApiUrl = String(apiUrl || process.env.NID_TO_TIN_API_URL || "").trim();
+    let resolvedTokenBased = Boolean(isTokenBased);
+    let resolvedTokenUrl = String(tokenUrl || "").trim();
+
+    if (!resolvedApiKey || !resolvedApiUrl) {
+      try {
+        const settingsSnap = await getDoc(doc(db, "settings", "general"));
+        if (settingsSnap.exists()) {
+          const settingsData = settingsSnap.data() as any;
+          if (!resolvedApiKey && settingsData?.nidToTinApiKey) {
+            resolvedApiKey = String(settingsData.nidToTinApiKey).trim();
+          }
+          if (!resolvedApiUrl && settingsData?.nidToTinApiUrl) {
+            resolvedApiUrl = String(settingsData.nidToTinApiUrl).trim();
+          }
+          if (!isTokenBased && settingsData?.isNidToTinTokenBased) {
+            resolvedTokenBased = Boolean(settingsData.isNidToTinTokenBased);
+          }
+          if (!resolvedTokenUrl && settingsData?.nidToTinTokenUrl) {
+            resolvedTokenUrl = String(settingsData.nidToTinTokenUrl).trim();
+          }
+        }
+      } catch (err) {
+        console.warn("NID to TIN Firestore settings fallback failed:", err);
+      }
+    }
+
+    const rawEndpoint = resolvedApiUrl || "https://apiprotal.com/api/v1/nidtotinck";
+    let targetUrl: URL;
+    try {
+      targetUrl = new URL(rawEndpoint);
+    } catch {
+      return res.status(400).json({ success: false, error: "Invalid NID to TIN Checker API Endpoint URL" });
+    }
+
+    let finalToken = resolvedApiKey;
+    if (!finalToken && !targetUrl.searchParams.has("key")) {
+      return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
+    }
+
+    if (resolvedTokenBased && resolvedTokenUrl && finalToken) {
+      const authTok = await getAccessToken("nid-to-tin", resolvedTokenUrl, finalToken);
+      if (authTok) finalToken = authTok;
+      else return res.status(401).json({ success: false, error: "Failed to obtain access token" });
+    }
+
+    if (!resolvedTokenBased && !targetUrl.searchParams.has("key") && finalToken) {
+      targetUrl.searchParams.set("key", finalToken);
+    }
+    targetUrl.searchParams.set("nid", trimmedNid);
+    if (trimmedDob) {
+      targetUrl.searchParams.set("dob", trimmedDob);
+    }
+
+    try {
+      const reqHeaders: Record<string, string> = { Accept: "application/json, application/pdf" };
+      if (resolvedTokenBased) {
+        reqHeaders["Authorization"] = `Bearer ${finalToken}`;
+      } else if (finalToken) {
+        reqHeaders["X-API-KEY"] = finalToken;
+      }
+
+      let apiRes = await axios.get(targetUrl.toString(), {
+        headers: reqHeaders,
+        responseType: "arraybuffer",
+        timeout: 45000,
+        validateStatus: () => true
+      });
+
+      if (apiRes.status === 405) {
+        const postBody: Record<string, string> = { nid: trimmedNid };
+        if (trimmedDob) postBody.dob = trimmedDob;
+        apiRes = await axios.post(rawEndpoint, postBody, {
+          headers: { ...reqHeaders, "Content-Type": "application/json" },
+          responseType: "arraybuffer",
+          timeout: 45000,
+          validateStatus: () => true
+        });
+      } else if (apiRes.status === 400 || apiRes.status === 422) {
+        const errText = Buffer.from(apiRes.data).toString("utf8").toLowerCase();
+        const alias = ["nidNumber", "nid_no", "nid_number", "number"].find(
+          (k) => errText.includes(k.toLowerCase()) && !targetUrl.searchParams.has(k)
+        );
+        if (alias) {
+          targetUrl.searchParams.set(alias, trimmedNid);
+          apiRes = await axios.get(targetUrl.toString(), {
+            headers: reqHeaders,
+            responseType: "arraybuffer",
+            timeout: 45000,
+            validateStatus: () => true
+          });
+        }
+      }
+
+      const buffer = Buffer.from(apiRes.data);
+      const contentType = String(apiRes.headers["content-type"] || "").toLowerCase();
+      const isPdfBinary = contentType.includes("application/pdf") || buffer.subarray(0, 5).toString("utf8") === "%PDF-";
+
+      if (isPdfBinary) {
+        let pdfResultUrl = "";
+        if (process.env.VERCEL || buffer.length <= 750 * 1024) {
+          pdfResultUrl = `data:application/pdf;base64,${buffer.toString("base64")}`;
+        } else {
+          const fileName = `nidtotin_${Date.now()}.pdf`;
+          fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+          pdfResultUrl = `/uploads/${fileName}`;
+        }
+        return res.json({
+          success: true,
+          data: {
+            message: "NID থেকে TIN তথ্য সফলভাবে পাওয়া গেছে!",
+            nid: trimmedNid,
+            dob: trimmedDob || undefined,
+            pdfUrl: pdfResultUrl,
+            documentUrl: pdfResultUrl
+          }
+        });
+      }
+
+      const rawText = buffer.toString("utf8").trim();
+      let parsedJson: any = null;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        return res.status(apiRes.status >= 400 ? apiRes.status : 502).json({
+          success: false,
+          error: rawText.slice(0, 300) || `Unexpected response (${apiRes.status})`
+        });
+      }
+
+      if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+        const providerMeta = extractProviderMeta(parsedJson);
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
+          success: false,
+          error: parsedJson?.message || parsedJson?.error || "NID to TIN Checker API returned an error",
+          details: parsedJson?.errors || undefined,
+          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
+          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
+        });
+      }
+
+      const payload = parsedJson?.data ?? parsedJson;
+      let resolvedPdfUrl: string | null = null;
+      const candidate =
+        (typeof payload === "string" ? payload : null) ||
+        payload?.documentUrl ||
+        payload?.pdfUrl ||
+        payload?.pdf_url ||
+        payload?.download_url ||
+        payload?.downloadUrl ||
+        payload?.url ||
+        payload?.pdf ||
+        payload?.link ||
+        payload?.file ||
+        payload?.file_url ||
+        parsedJson?.documentUrl ||
+        parsedJson?.pdfUrl ||
+        parsedJson?.pdf_url ||
+        parsedJson?.download_url ||
+        parsedJson?.url ||
+        parsedJson?.pdf ||
+        null;
+
+      if (typeof candidate === "string" && candidate.trim()) {
+        const trimmed = candidate.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
+          resolvedPdfUrl = trimmed;
+        } else if (
+          trimmed.startsWith("data:application/pdf;base64,") ||
+          trimmed.startsWith("data:application/octet-stream;base64,") ||
+          trimmed.startsWith("JVBERi0")
+        ) {
+          const base64Data = trimmed.replace(/^data:application\/[^;]+;base64,/, "").replace(/\s+/g, "");
+          if (process.env.VERCEL || base64Data.length <= 900 * 1024) {
+            resolvedPdfUrl = `data:application/pdf;base64,${base64Data}`;
+          } else {
+            const fileName = `nidtotin_${Date.now()}.pdf`;
+            fs.writeFileSync(path.join(uploadsDir, fileName), Buffer.from(base64Data, "base64"));
+            resolvedPdfUrl = `/uploads/${fileName}`;
+          }
+        }
+      }
+
+      if (!resolvedPdfUrl && payload && typeof payload === "object") {
+        const jsonStr = JSON.stringify(payload, null, 2);
+        resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
+      }
+
+      const extractedTin = String(
+        payload?.tin ||
+        payload?.TIN ||
+        payload?.tinNumber ||
+        payload?.tin_number ||
+        payload?.tin_no ||
+        parsedJson?.tin ||
+        parsedJson?.TIN ||
+        ""
+      ).trim();
+
+      const providerMeta = extractProviderMeta(parsedJson);
+      return res.json({
+        success: true,
+        data: {
+          message: parsedJson?.message || "NID থেকে TIN তথ্য সফলভাবে পাওয়া গেছে!",
+          nid: trimmedNid,
+          dob: trimmedDob || undefined,
+          tin: extractedTin || undefined,
+          pdfUrl: resolvedPdfUrl,
+          documentUrl: resolvedPdfUrl,
+          result: payload,
+          ...(Object.keys(providerMeta).length ? { _providerMeta: providerMeta } : {})
+        }
+      });
+    } catch (error: any) {
+      console.error("NID to TIN Checker API Error:", error?.message || error);
+      return res.status(502).json({
+        success: false,
+        error: error?.message || "Failed to reach NID to TIN Checker API provider"
+      });
+    }
+  });
+
+  // Nagad PIN Reset API
+  app.post("/api/service/nagad-pin-reset", async (req, res) => {
+    const { mobile, number, phone, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body || {};
+    const rawDigits = String(mobile || number || phone || "").replace(/[^0-9]/g, "");
+    const cleanMobile = rawDigits.startsWith("8801") ? rawDigits.slice(2) : rawDigits;
+
+    if (!/^01\d{9}$/.test(cleanMobile)) {
+      return res.status(400).json({ success: false, error: "সঠিক ১১ ডিজিটের নগদ অ্যাকাউন্ট নম্বর দিন (যেমন: 01870000000)।" });
+    }
+
+    let resolvedApiKey = String(apiKey || process.env.NAGAD_PIN_RESET_API_KEY || "").trim();
+    let resolvedApiUrl = String(apiUrl || process.env.NAGAD_PIN_RESET_API_URL || "").trim();
+    let resolvedTokenBased = Boolean(isTokenBased);
+    let resolvedTokenUrl = String(tokenUrl || "").trim();
+
+    if (!resolvedApiKey || !resolvedApiUrl) {
+      try {
+        const settingsSnap = await getDoc(doc(db, "settings", "general"));
+        if (settingsSnap.exists()) {
+          const settingsData = settingsSnap.data() as any;
+          if (!resolvedApiKey && settingsData?.nagadPinResetApiKey) {
+            resolvedApiKey = String(settingsData.nagadPinResetApiKey).trim();
+          }
+          if (!resolvedApiUrl && settingsData?.nagadPinResetApiUrl) {
+            resolvedApiUrl = String(settingsData.nagadPinResetApiUrl).trim();
+          }
+          if (!isTokenBased && settingsData?.isNagadPinResetTokenBased) {
+            resolvedTokenBased = Boolean(settingsData.isNagadPinResetTokenBased);
+          }
+          if (!resolvedTokenUrl && settingsData?.nagadPinResetTokenUrl) {
+            resolvedTokenUrl = String(settingsData.nagadPinResetTokenUrl).trim();
+          }
+        }
+      } catch (err) {
+        console.warn("Nagad PIN Reset Firestore settings fallback failed:", err);
+      }
+    }
+
+    const rawEndpoint = resolvedApiUrl || "https://apiprotal.com/api/v1/nagadpinreset";
+    let targetUrl: URL;
+    try {
+      targetUrl = new URL(rawEndpoint);
+    } catch {
+      return res.status(400).json({ success: false, error: "Invalid Nagad PIN Reset API Endpoint URL" });
+    }
+
+    let finalToken = resolvedApiKey;
+    if (!finalToken && !targetUrl.searchParams.has("key")) {
+      return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
+    }
+
+    if (resolvedTokenBased && resolvedTokenUrl && finalToken) {
+      const authTok = await getAccessToken("nagad-pin-reset", resolvedTokenUrl, finalToken);
+      if (authTok) finalToken = authTok;
+      else return res.status(401).json({ success: false, error: "Failed to obtain access token" });
+    }
+
+    if (!resolvedTokenBased && !targetUrl.searchParams.has("key") && finalToken) {
+      targetUrl.searchParams.set("key", finalToken);
+    }
+    targetUrl.searchParams.set("number", cleanMobile);
+
+    try {
+      const reqHeaders: Record<string, string> = { Accept: "application/json, application/pdf" };
+      if (resolvedTokenBased) {
+        reqHeaders["Authorization"] = `Bearer ${finalToken}`;
+      } else if (finalToken) {
+        reqHeaders["X-API-KEY"] = finalToken;
+      }
+
+      let apiRes = await axios.get(targetUrl.toString(), {
+        headers: reqHeaders,
+        responseType: "arraybuffer",
+        timeout: 45000,
+        validateStatus: () => true
+      });
+
+      if (apiRes.status === 405) {
+        apiRes = await axios.post(
+          rawEndpoint,
+          { number: cleanMobile, mobile: cleanMobile, phone: cleanMobile },
+          {
+            headers: { ...reqHeaders, "Content-Type": "application/json" },
+            responseType: "arraybuffer",
+            timeout: 45000,
+            validateStatus: () => true
+          }
+        );
+      } else if (apiRes.status === 400 || apiRes.status === 422) {
+        const errText = Buffer.from(apiRes.data).toString("utf8").toLowerCase();
+        const alias = ["mobile", "phone", "msisdn", "account", "nagad_number", "mobile_number"].find(
+          (k) => errText.includes(k) && !targetUrl.searchParams.has(k)
+        );
+        if (alias) {
+          targetUrl.searchParams.set(alias, cleanMobile);
+          apiRes = await axios.get(targetUrl.toString(), {
+            headers: reqHeaders,
+            responseType: "arraybuffer",
+            timeout: 45000,
+            validateStatus: () => true
+          });
+        }
+      }
+
+      const buffer = Buffer.from(apiRes.data);
+      const contentType = String(apiRes.headers["content-type"] || "").toLowerCase();
+      const isPdfBinary = contentType.includes("application/pdf") || buffer.subarray(0, 5).toString("utf8") === "%PDF-";
+
+      if (isPdfBinary) {
+        let pdfResultUrl = "";
+        if (process.env.VERCEL || buffer.length <= 750 * 1024) {
+          pdfResultUrl = `data:application/pdf;base64,${buffer.toString("base64")}`;
+        } else {
+          const fileName = `nagadpin_${Date.now()}.pdf`;
+          fs.writeFileSync(path.join(uploadsDir, fileName), buffer);
+          pdfResultUrl = `/uploads/${fileName}`;
+        }
+        return res.json({
+          success: true,
+          data: {
+            message: "নগদ পিন রিসেট রিকোয়েস্ট সফলভাবে সম্পন্ন হয়েছে!",
+            mobile: cleanMobile,
+            pdfUrl: pdfResultUrl,
+            documentUrl: pdfResultUrl
+          }
+        });
+      }
+
+      const rawText = buffer.toString("utf8").trim();
+      let parsedJson: any = null;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        return res.status(apiRes.status >= 400 ? apiRes.status : 502).json({
+          success: false,
+          error: rawText.slice(0, 300) || `Unexpected response (${apiRes.status})`
+        });
+      }
+
+      if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+        const providerMeta = extractProviderMeta(parsedJson);
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
+          success: false,
+          error: parsedJson?.message || parsedJson?.error || "Nagad PIN Reset API returned an error",
+          details: parsedJson?.errors || undefined,
+          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
+          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
+        });
+      }
+
+      const payload = parsedJson?.data ?? parsedJson;
+      let resolvedPdfUrl: string | null = null;
+      const candidate =
+        (typeof payload === "string" ? payload : null) ||
+        payload?.documentUrl ||
+        payload?.pdfUrl ||
+        payload?.pdf_url ||
+        payload?.download_url ||
+        payload?.downloadUrl ||
+        payload?.url ||
+        payload?.pdf ||
+        payload?.link ||
+        payload?.file ||
+        payload?.file_url ||
+        parsedJson?.documentUrl ||
+        parsedJson?.pdfUrl ||
+        parsedJson?.pdf_url ||
+        parsedJson?.download_url ||
+        parsedJson?.url ||
+        parsedJson?.pdf ||
+        null;
+
+      if (typeof candidate === "string" && candidate.trim()) {
+        const trimmed = candidate.trim();
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
+          resolvedPdfUrl = trimmed;
+        } else if (
+          trimmed.startsWith("data:application/pdf;base64,") ||
+          trimmed.startsWith("data:application/octet-stream;base64,") ||
+          trimmed.startsWith("JVBERi0")
+        ) {
+          const base64Data = trimmed.replace(/^data:application\/[^;]+;base64,/, "").replace(/\s+/g, "");
+          if (process.env.VERCEL || base64Data.length <= 900 * 1024) {
+            resolvedPdfUrl = `data:application/pdf;base64,${base64Data}`;
+          } else {
+            const fileName = `nagadpin_${Date.now()}.pdf`;
+            fs.writeFileSync(path.join(uploadsDir, fileName), Buffer.from(base64Data, "base64"));
+            resolvedPdfUrl = `/uploads/${fileName}`;
+          }
+        }
+      }
+
+      if (!resolvedPdfUrl && payload && typeof payload === "object") {
+        const jsonStr = JSON.stringify(payload, null, 2);
+        resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
+      }
+
+      const providerMeta = extractProviderMeta(parsedJson);
+      return res.json({
+        success: true,
+        data: {
+          message: parsedJson?.message || payload?.message || "নগদ পিন রিসেট রিকোয়েস্ট সফলভাবে সম্পন্ন হয়েছে!",
+          mobile: cleanMobile,
+          pdfUrl: resolvedPdfUrl,
+          documentUrl: resolvedPdfUrl,
+          result: payload,
+          ...(Object.keys(providerMeta).length ? { _providerMeta: providerMeta } : {})
+        }
+      });
+    } catch (error: any) {
+      console.error("Nagad PIN Reset API Error:", error?.message || error);
+      return res.status(502).json({
+        success: false,
+        error: error?.message || "Failed to reach Nagad PIN Reset API provider"
+      });
+    }
+  });
+
+  // Zero-Cost Provider Rate Monitor & Loss Protection Check
+  app.post("/api/service/rate-check", async (req, res) => {
+    try {
+      const { providerCatalogUrl, providerApiUrl, providerApiKey } = req.body || {};
+      const catalogUrlRaw = String(providerCatalogUrl || "https://apiprotal.com").trim() || "https://apiprotal.com";
+      const safeCatalogUrl = isSafeExternalPhotoUrl(catalogUrlRaw);
+      if (!safeCatalogUrl) {
+        return res.status(400).json({ success: false, error: "Invalid or restricted provider catalog URL" });
+      }
+
+      const ratesByPath: Record<string, number> = {};
+      const services: Array<{ slug: string; title: string; rate: number; source: "html_catalog" | "smm_services" }> = [];
+      const warnings: string[] = [];
+
+      try {
+        const htmlRes = await axios.get(safeCatalogUrl.toString(), {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (compatible; RateMonitor/1.0)",
+            "Accept": "text/html,application/json"
+          },
+          timeout: 15000,
+          validateStatus: () => true
+        });
+        if (htmlRes.status >= 200 && htmlRes.status < 300) {
+          const text = typeof htmlRes.data === "string" ? htmlRes.data : JSON.stringify(htmlRes.data);
+          if (typeof htmlRes.data === "object" && htmlRes.data !== null) {
+            const list = Array.isArray(htmlRes.data) ? htmlRes.data : Array.isArray(htmlRes.data?.data) ? htmlRes.data.data : [];
+            for (const item of list) {
+              const rate = Number(item?.rate ?? item?.price ?? item?.cost);
+              const slug = String(item?.slug || item?.endpoint || item?.service || "").trim().toLowerCase();
+              const title = String(item?.name || item?.title || slug).trim();
+              if (slug && Number.isFinite(rate)) {
+                ratesByPath[slug] = rate;
+                services.push({ slug, title, rate, source: "html_catalog" });
+              }
+            }
+          } else {
+            const parsed = parseApiPortalHtmlRates(text);
+            for (const item of parsed) {
+              ratesByPath[item.slug] = item.rate;
+              services.push(item);
+            }
+          }
+        } else {
+          warnings.push(`Catalog returned HTTP ${htmlRes.status}`);
+        }
+      } catch (err: any) {
+        warnings.push(err?.message || "Failed to fetch provider catalog");
+      }
+
+      const smmUrlRaw = String(providerApiUrl || "").trim();
+      const smmKey = String(providerApiKey || "").trim();
+      const smmRatesById: Record<string, { name: string; rate: number }> = {};
+
+      if (smmUrlRaw && smmKey) {
+        const safeSmmUrl = isSafeExternalPhotoUrl(smmUrlRaw);
+        if (safeSmmUrl) {
+          try {
+            const params = new URLSearchParams();
+            params.append("key", smmKey);
+            params.append("action", "services");
+            const smmRes = await axios.post(safeSmmUrl.toString(), params, {
+              headers: { "Content-Type": "application/x-www-form-urlencoded" },
+              timeout: 15000,
+              validateStatus: () => true
+            });
+            if (smmRes.status >= 200 && smmRes.status < 300 && smmRes.data) {
+              const list = Array.isArray(smmRes.data) ? smmRes.data : Array.isArray(smmRes.data?.data) ? smmRes.data.data : [];
+              for (const item of list) {
+                const sid = String(item?.service ?? item?.id ?? "").trim();
+                const rate = Number(item?.rate ?? item?.price ?? item?.cost);
+                const name = String(item?.name || item?.title || `Service #${sid}`).trim();
+                if (sid && Number.isFinite(rate)) {
+                  smmRatesById[sid] = { name, rate };
+                  ratesByPath[`smm:${sid}`] = rate;
+                  services.push({ slug: `smm:${sid}`, title: name, rate, source: "smm_services" });
+                }
+              }
+            }
+          } catch (err: any) {
+            warnings.push(`SMM check skipped: ${err?.message || "network error"}`);
+          }
+        }
+      }
+
+      return res.json({
+        success: true,
+        checkedAt: new Date().toISOString(),
+        catalogUrl: safeCatalogUrl.origin,
+        ratesByPath,
+        smmRatesById,
+        services,
+        warnings
+      });
+    } catch (error: any) {
+      return res.status(500).json({
+        success: false,
+        error: error?.message || "Failed to check provider rates"
       });
     }
   });

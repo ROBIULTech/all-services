@@ -23,6 +23,25 @@ function sendJson(res: ServerResponse & { status?: (code: number) => any; json?:
   res.end(JSON.stringify(payload));
 }
 
+function extractProviderMeta(parsedJson: any, errorText?: string) {
+  const pickNum = (...vals: any[]): number | undefined => {
+    for (const v of vals) {
+      if (v === null || v === undefined || v === "") continue;
+      const n = typeof v === "number" ? v : Number(String(v).replace(/[^0-9.-]/g, ""));
+      if (Number.isFinite(n) && n >= 0 && n < 1000000) return n;
+    }
+    return undefined;
+  };
+  const d = parsedJson?.data && typeof parsedJson.data === "object" ? parsedJson.data : {};
+  const m = parsedJson?.meta && typeof parsedJson.meta === "object" ? parsedJson.meta : {};
+  const b = parsedJson?.billing && typeof parsedJson.billing === "object" ? parsedJson.billing : {};
+  const detectedCost = pickNum(parsedJson?.cost, parsedJson?.charge, parsedJson?.price, parsedJson?.rate, parsedJson?.fee, parsedJson?.deducted, parsedJson?.price_per_hit, d?.cost, d?.charge, d?.price, d?.rate, d?.fee, d?.deducted, m?.cost, m?.charge, b?.cost, b?.amount);
+  const detectedBalance = pickNum(parsedJson?.balance, parsedJson?.remaining_balance, parsedJson?.wallet_balance, parsedJson?.credit, d?.balance, d?.remaining_balance, m?.balance);
+  const combinedErr = String(errorText || parsedJson?.message || parsedJson?.error || "").toLowerCase();
+  const isProviderBalanceLow = /insufficient|low balance|no balance|recharge|credit|not enough fund|ব্যালেন্স|টাকা নেই/i.test(combinedErr) || (detectedBalance !== undefined && detectedBalance <= 0);
+  return { ...(detectedCost !== undefined ? { detectedCost } : {}), ...(detectedBalance !== undefined ? { detectedBalance } : {}), ...(isProviderBalanceLow ? { isProviderBalanceLow: true } : {}) };
+}
+
 const FIRESTORE_SETTINGS_DOC_URL =
   "https://firestore.googleapis.com/v1/projects/gen-lang-client-0379653939/databases/ai-studio-59078ed3-b045-488f-8299-69d387bc46e7/documents/settings/general";
 
@@ -236,10 +255,13 @@ export default async function handler(req: IncomingMessage & { method?: string; 
     }
 
     if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
+      const providerMeta = extractProviderMeta(parsedJson);
       return sendJson(res, apiRes.status >= 400 ? apiRes.status : 400, {
         success: false,
         error: parsedJson?.message || parsedJson?.error || "Info Verification / Biometric Checker API returned an error",
-        details: parsedJson?.errors || undefined
+        details: parsedJson?.errors || undefined,
+        _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
+        isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
       });
     }
 
@@ -280,6 +302,7 @@ export default async function handler(req: IncomingMessage & { method?: string; 
       resolvedPdfUrl = `data:application/json;charset=utf-8,${encodeURIComponent(jsonStr)}`;
     }
 
+    const providerMeta = extractProviderMeta(parsedJson);
     return sendJson(res, 200, {
       success: true,
       data: {
@@ -288,7 +311,8 @@ export default async function handler(req: IncomingMessage & { method?: string; 
         number: trimmedNumber,
         details: payload,
         pdfUrl: resolvedPdfUrl,
-        documentUrl: resolvedPdfUrl
+        documentUrl: resolvedPdfUrl,
+        ...(Object.keys(providerMeta).length ? { _providerMeta: providerMeta } : {})
       }
     });
   } catch (error: any) {

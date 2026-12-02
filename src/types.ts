@@ -139,6 +139,7 @@ export interface GlobalSettings {
   telegramBotToken?: string;
   telegramChatId?: string;
   whatsappNotifyNumber?: string; // For automated WhatsApp notifications via API
+  isSmsNotifyActive?: boolean;
   isTelegramNotifyActive?: boolean;
   isWhatsappNotifyActive?: boolean;
   approvalCustomMessage?: string;
@@ -174,6 +175,24 @@ export interface GlobalSettings {
   isNidPassSetTokenBased?: boolean;
   nidPassSetTokenUrl?: string;
   isNidPassSetMaintenance?: boolean;
+  isNidVerifyApiActive?: boolean;
+  nidVerifyApiKey?: string;
+  nidVerifyApiUrl?: string;
+  isNidVerifyTokenBased?: boolean;
+  nidVerifyTokenUrl?: string;
+  isNidVerifyMaintenance?: boolean;
+  isNidToTinApiActive?: boolean;
+  nidToTinApiKey?: string;
+  nidToTinApiUrl?: string;
+  isNidToTinTokenBased?: boolean;
+  nidToTinTokenUrl?: string;
+  isNidToTinMaintenance?: boolean;
+  isNagadPinResetApiActive?: boolean;
+  nagadPinResetApiKey?: string;
+  nagadPinResetApiUrl?: string;
+  isNagadPinResetTokenBased?: boolean;
+  nagadPinResetTokenUrl?: string;
+  isNagadPinResetMaintenance?: boolean;
   marqueeText?: string;
   categories?: string[];
   apkLink?: string;
@@ -182,6 +201,41 @@ export interface GlobalSettings {
   logoUrl?: string;
   blacklistedNumbers?: string[];
   blockGovtSeries?: boolean;
+
+  // Provider Rate Monitor & Loss Protection (Rate Guard)
+  isRateGuardActive?: boolean;
+  isAutoPauseOnLoss?: boolean;
+  isRateAlertAudioEnabled?: boolean;
+  minProfitMargin?: number;
+  providerCatalogUrl?: string;
+  providerRateConfigs?: Record<string, ProviderRateConfig>;
+  rateAlerts?: RateAlert[];
+  lastRateCheckAt?: string;
+}
+
+export interface ProviderRateConfig {
+  serviceId: number;
+  serviceLabel: string;
+  endpointSlug: string;
+  expectedCost: number;
+  lastSeenCost?: number;
+  lastCheckedAt?: string;
+}
+
+export interface RateAlert {
+  id: string;
+  serviceId: number;
+  serviceLabel: string;
+  endpointSlug?: string;
+  previousCost: number;
+  newCost: number;
+  sellingPrice: number;
+  reason: 'rate_increased' | 'loss_risk' | 'low_margin' | 'provider_balance_low';
+  message: string;
+  source: 'catalog_check' | 'live_api_response' | 'price_audit';
+  autoPaused?: boolean;
+  acknowledged?: boolean;
+  createdAt: string;
 }
 
 export interface TrashItem {

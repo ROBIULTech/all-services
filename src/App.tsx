@@ -267,7 +267,10 @@ Assessment Year:` },
   { id: 105, titleBn: 'স্মার্ট ভোটার অনুসন্ধান', titleEn: 'Smart Voter Search', category: 'PREMIUM', icon: UserCheck, color: 'bg-teal-600', price: 50, isActive: true },
   { id: 111, titleBn: 'ভোটার লিস্ট ডাউনলোড', titleEn: 'Voter List Download', category: 'PREMIUM', icon: FileSearch, iconName: 'FileSearch', color: 'bg-indigo-600', price: 50, isActive: true, defaultData: 'আসন বা ভোটার এলাকার নাম:' },
   { id: 112, titleBn: 'টিন সার্টিফিকেট (TIN)', titleEn: 'TIN Certificate', category: 'PREMIUM', icon: FileText, iconName: 'FileText', color: 'bg-orange-600', price: 50, isActive: true, defaultData: 'TIN Number:' },
-  { id: 113, titleBn: 'NID User Pass Set', titleEn: 'NID User Pass Set', category: 'PREMIUM', icon: Key, iconName: 'Lock', color: 'bg-purple-600', price: 100, isActive: true, defaultData: 'NID Number:\nDOB (YYYY-MM-DD):' }
+  { id: 113, titleBn: 'NID User Pass Set', titleEn: 'NID User Pass Set', category: 'PREMIUM', icon: Key, iconName: 'Lock', color: 'bg-purple-600', price: 100, isActive: true, defaultData: 'NID Number:\nDOB (YYYY-MM-DD):' },
+  { id: 114, titleBn: 'সার্ভার কপি (অফিশিয়াল)', titleEn: 'Server Copy Official', category: 'PREMIUM', icon: FileText, iconName: 'FileText', color: 'bg-teal-600', price: 35, isActive: true, defaultData: 'এনআইডি নম্বর:\nজন্ম তারিখ (YYYY-MM-DD):' },
+  { id: 115, titleBn: 'NID to TIN Checker', titleEn: 'NID to TIN Checker', category: 'PREMIUM', icon: FileSearch, iconName: 'FileSearch', color: 'bg-amber-600', price: 15, isActive: true, defaultData: 'NID Number:' },
+  { id: 116, titleBn: 'নগদ পিন রিসেট', titleEn: 'Nagad PIN Reset', category: 'PREMIUM', icon: Key, iconName: 'Key', color: 'bg-orange-600', price: 100, isActive: true, defaultData: 'Mobile Number:' }
 ];
 
 export default function App() {
@@ -725,13 +728,19 @@ export default function App() {
       // For admins, we allow re-running if not synced yet to ensure DB updates
       if (initializationRef.current.products && (userProfile?.role !== 'admin' || initializationRef.current.synced)) return;
       
+      const mergeWithInitialProducts = (list: Product[]) => {
+        const existingIds = new Set(list.map(p => p.id));
+        const missing = initialProducts.filter(ip => !existingIds.has(ip.id));
+        return missing.length > 0 ? [...list, ...missing] : list;
+      };
+
       // Load from local cache immediately if available to reduce quota and render UI immediately
       const cached = localStorage.getItem('cached_portal_products');
       if (cached) {
         try {
           const parsed = JSON.parse(cached);
           if (Array.isArray(parsed) && parsed.length > 0) {
-            setProducts(parsed);
+            setProducts(mergeWithInitialProducts(parsed));
             initializationRef.current.products = true;
           }
         } catch (_) {}
@@ -748,9 +757,10 @@ export default function App() {
         });
         
         if (productsData.length > 0) {
-          setProducts(productsData);
+          const mergedProducts = mergeWithInitialProducts(productsData);
+          setProducts(mergedProducts);
           try {
-            localStorage.setItem('cached_portal_products', JSON.stringify(productsData));
+            localStorage.setItem('cached_portal_products', JSON.stringify(mergedProducts));
           } catch (_) {}
           initializationRef.current.products = true;
         } else {

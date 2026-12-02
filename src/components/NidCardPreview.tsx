@@ -82,6 +82,9 @@ export function extractNidDataFromOrder(order?: Order | null): NidCardData | nul
   if (!order) return null;
   if (
     order.serviceId === 103 ||
+    order.serviceId === 114 ||
+    order.serviceId === 115 ||
+    order.serviceId === 116 ||
     order.serviceId === 112 ||
     order.serviceId === 111 ||
     order.serviceId === 113 ||

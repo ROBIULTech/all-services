@@ -73,13 +73,26 @@ import {
   Ban,
   AlertTriangle,
   Share2,
-  FileSearch
+  FileSearch,
+  TrendingUp,
+  Volume2,
+  Activity
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import axios from 'axios';
 import { cn, compressImageAsBase64, downloadFile, getExtensionFromUrl, getExtensionFromMime } from '../lib/utils';
 import { uploadFile } from '../lib/uploadHelper';
-import { UserProfile, Order, Product, GlobalSettings, TrashItem } from '../types';
+import { UserProfile, Order, Product, GlobalSettings, TrashItem, ProviderRateConfig, RateAlert } from '../types';
+import {
+  DEFAULT_PROVIDER_RATE_CONFIGS,
+  getMergedProviderRateConfigs,
+  getConfiguredEndpointSlugForService,
+  isServiceApiEnabledInSettings,
+  evaluateServiceRateRisk,
+  playRateAlertSignalBeep,
+  dispatchRateSignalNotifications,
+  mergeRateAlerts
+} from '../utils/rateGuard';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { db, doc, setDoc, deleteDoc, Timestamp, updateDoc, getDoc, collection, onSnapshot, serverTimestamp, getDocs, auth, storage, ref, uploadBytesResumable, getDownloadURL } from '../firebase';
 import ServiceControls from './ServiceControls';
@@ -828,7 +841,7 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
   const [completingOrder, setCompletingOrder] = useState<Order | null>(null);
   const [orderSearchQuery, setOrderSearchQuery] = useState('');
   const premiumProductIds = products.filter(p => p.category === 'PREMIUM').map(p => p.id);
-  const isPremium = (order: Order) => premiumProductIds.includes(order.serviceId) || [101, 102, 103, 104, 105, 111, 112, 113].includes(order.serviceId);
+  const isPremium = (order: Order) => premiumProductIds.includes(order.serviceId) || [101, 102, 103, 104, 105, 111, 112, 113, 114, 115, 116].includes(order.serviceId);
 
   const filteredOrders = orders.filter(o => 
     o.status !== 'rejected' &&
@@ -923,6 +936,9 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
   const [showVoterListApiKey, setShowVoterListApiKey] = useState(false);
   const [showTinCertApiKey, setShowTinCertApiKey] = useState(false);
   const [showNidPassSetApiKey, setShowNidPassSetApiKey] = useState(false);
+  const [showNidVerifyApiKey, setShowNidVerifyApiKey] = useState(false);
+  const [showNidToTinApiKey, setShowNidToTinApiKey] = useState(false);
+  const [showNagadPinResetApiKey, setShowNagadPinResetApiKey] = useState(false);
   const [showServerCopyApiKey, setShowServerCopyApiKey] = useState(false);
   const [showInfoVerifyApiKey, setShowInfoVerifyApiKey] = useState(false);
   const [premiumSettingsForm, setPremiumSettingsForm] = useState({
@@ -992,6 +1008,24 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
     nidPassSetApiUrl: globalSettings?.nidPassSetApiUrl || '',
     isNidPassSetTokenBased: globalSettings?.isNidPassSetTokenBased ?? false,
     nidPassSetTokenUrl: globalSettings?.nidPassSetTokenUrl || '',
+    isNidVerifyApiActive: globalSettings?.isNidVerifyApiActive ?? false,
+    nidVerifyApiKey: globalSettings?.nidVerifyApiKey || '',
+    nidVerifyApiUrl: globalSettings?.nidVerifyApiUrl || '',
+    isNidVerifyTokenBased: globalSettings?.isNidVerifyTokenBased ?? false,
+    nidVerifyTokenUrl: globalSettings?.nidVerifyTokenUrl || '',
+    isNidVerifyMaintenance: globalSettings?.isNidVerifyMaintenance ?? false,
+    isNidToTinApiActive: globalSettings?.isNidToTinApiActive ?? false,
+    nidToTinApiKey: globalSettings?.nidToTinApiKey || '',
+    nidToTinApiUrl: globalSettings?.nidToTinApiUrl || '',
+    isNidToTinTokenBased: globalSettings?.isNidToTinTokenBased ?? false,
+    nidToTinTokenUrl: globalSettings?.nidToTinTokenUrl || '',
+    isNidToTinMaintenance: globalSettings?.isNidToTinMaintenance ?? false,
+    isNagadPinResetApiActive: globalSettings?.isNagadPinResetApiActive ?? false,
+    nagadPinResetApiKey: globalSettings?.nagadPinResetApiKey || '',
+    nagadPinResetApiUrl: globalSettings?.nagadPinResetApiUrl || '',
+    isNagadPinResetTokenBased: globalSettings?.isNagadPinResetTokenBased ?? false,
+    nagadPinResetTokenUrl: globalSettings?.nagadPinResetTokenUrl || '',
+    isNagadPinResetMaintenance: globalSettings?.isNagadPinResetMaintenance ?? false,
     telegramBotToken: globalSettings?.telegramBotToken || '',
     telegramChatId: globalSettings?.telegramChatId || '',
     whatsappNotifyNumber: globalSettings?.whatsappNotifyNumber || '',
@@ -1005,8 +1039,22 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
     siteDescription: globalSettings?.siteDescription || 'PLATFORM',
     logoUrl: globalSettings?.logoUrl || '',
     blacklistedNumbers: globalSettings?.blacklistedNumbers || [],
-    blockGovtSeries: globalSettings?.blockGovtSeries ?? true
+    blockGovtSeries: globalSettings?.blockGovtSeries ?? true,
+    isRateGuardActive: globalSettings?.isRateGuardActive ?? true,
+    isAutoPauseOnLoss: globalSettings?.isAutoPauseOnLoss ?? false,
+    isRateAlertAudioEnabled: globalSettings?.isRateAlertAudioEnabled ?? true,
+    minProfitMargin: globalSettings?.minProfitMargin ?? 0,
+    providerCatalogUrl: globalSettings?.providerCatalogUrl || 'https://apiprotal.com',
+    providerRateConfigs: getMergedProviderRateConfigs(globalSettings),
+    rateAlerts: globalSettings?.rateAlerts || [],
+    lastRateCheckAt: globalSettings?.lastRateCheckAt || ''
   });
+
+  const [isCheckingRates, setIsCheckingRates] = useState(false);
+  const [rateCheckFeedback, setRateCheckFeedback] = useState<{ type: 'ok' | 'warn' | 'err'; text: string } | null>(null);
+  const [inlineSellingPrices, setInlineSellingPrices] = useState<Record<number, string>>({});
+  const lastAudioAlertKeyRef = useRef<string>('');
+  const autoCheckTriggeredRef = useRef<boolean>(false);
 
   useEffect(() => {
     setProfileForm({
@@ -1084,6 +1132,24 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
         nidPassSetApiUrl: globalSettings.nidPassSetApiUrl || '',
         isNidPassSetTokenBased: globalSettings.isNidPassSetTokenBased ?? false,
         nidPassSetTokenUrl: globalSettings.nidPassSetTokenUrl || '',
+        isNidVerifyApiActive: globalSettings.isNidVerifyApiActive ?? false,
+        nidVerifyApiKey: globalSettings.nidVerifyApiKey || '',
+        nidVerifyApiUrl: globalSettings.nidVerifyApiUrl || '',
+        isNidVerifyTokenBased: globalSettings.isNidVerifyTokenBased ?? false,
+        nidVerifyTokenUrl: globalSettings.nidVerifyTokenUrl || '',
+        isNidVerifyMaintenance: globalSettings.isNidVerifyMaintenance ?? false,
+        isNidToTinApiActive: globalSettings.isNidToTinApiActive ?? false,
+        nidToTinApiKey: globalSettings.nidToTinApiKey || '',
+        nidToTinApiUrl: globalSettings.nidToTinApiUrl || '',
+        isNidToTinTokenBased: globalSettings.isNidToTinTokenBased ?? false,
+        nidToTinTokenUrl: globalSettings.nidToTinTokenUrl || '',
+        isNidToTinMaintenance: globalSettings.isNidToTinMaintenance ?? false,
+        isNagadPinResetApiActive: globalSettings.isNagadPinResetApiActive ?? false,
+        nagadPinResetApiKey: globalSettings.nagadPinResetApiKey || '',
+        nagadPinResetApiUrl: globalSettings.nagadPinResetApiUrl || '',
+        isNagadPinResetTokenBased: globalSettings.isNagadPinResetTokenBased ?? false,
+        nagadPinResetTokenUrl: globalSettings.nagadPinResetTokenUrl || '',
+        isNagadPinResetMaintenance: globalSettings.isNagadPinResetMaintenance ?? false,
         telegramBotToken: globalSettings.telegramBotToken || '',
         telegramChatId: globalSettings.telegramChatId || '',
         whatsappNotifyNumber: globalSettings.whatsappNotifyNumber || '',
@@ -1096,13 +1162,233 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
         siteDescription: globalSettings.siteDescription || 'PLATFORM',
         logoUrl: globalSettings.logoUrl || '',
         blacklistedNumbers: globalSettings.blacklistedNumbers || [],
-        blockGovtSeries: globalSettings.blockGovtSeries ?? true
+        blockGovtSeries: globalSettings.blockGovtSeries ?? true,
+        isRateGuardActive: globalSettings.isRateGuardActive ?? true,
+        isAutoPauseOnLoss: globalSettings.isAutoPauseOnLoss ?? false,
+        isRateAlertAudioEnabled: globalSettings.isRateAlertAudioEnabled ?? true,
+        minProfitMargin: globalSettings.minProfitMargin ?? 0,
+        providerCatalogUrl: globalSettings.providerCatalogUrl || 'https://apiprotal.com',
+        providerRateConfigs: getMergedProviderRateConfigs(globalSettings),
+        rateAlerts: globalSettings.rateAlerts || [],
+        lastRateCheckAt: globalSettings.lastRateCheckAt || ''
       });
     }
   }, [globalSettings]);
 
+  const activeRateConfigs = getMergedProviderRateConfigs(premiumSettingsForm as GlobalSettings);
+  const minMarginSetting = Number(premiumSettingsForm.minProfitMargin ?? globalSettings?.minProfitMargin ?? 0);
+  const unacknowledgedRateAlerts = (globalSettings?.rateAlerts || []).filter((a) => !a.acknowledged);
+
+  const riskyServiceEvaluations = Object.values(activeRateConfigs)
+    .map((cfg) => {
+      const prod = products.find((p) => p.id === cfg.serviceId);
+      const evalResult = evaluateServiceRateRisk(cfg, prod, minMarginSetting);
+      const isApiOn = isServiceApiEnabledInSettings(cfg.serviceId, globalSettings);
+      return { cfg, prod, evalResult, isApiOn };
+    })
+    .filter((item) => item.evalResult.status !== 'profitable' && (item.isApiOn || item.evalResult.status === 'rate_increased' || item.evalResult.status === 'loss_risk'));
+
+  const totalRateSignals = unacknowledgedRateAlerts.length + riskyServiceEvaluations.length;
+
+  useEffect(() => {
+    if (totalRateSignals > 0 && (globalSettings?.isRateAlertAudioEnabled ?? true)) {
+      const signalKey = `${unacknowledgedRateAlerts.map((a) => a.id).join(',')}|${riskyServiceEvaluations.map((r) => `${r.cfg.serviceId}:${r.evalResult.effectiveCost}`).join(',')}`;
+      if (signalKey && lastAudioAlertKeyRef.current !== signalKey) {
+        lastAudioAlertKeyRef.current = signalKey;
+        playRateAlertSignalBeep();
+      }
+    }
+  }, [totalRateSignals]);
+
+  const runRateGuardCheck = async (manual = false) => {
+    if (isCheckingRates) return;
+    setIsCheckingRates(true);
+    if (manual) setRateCheckFeedback(null);
+    try {
+      const catalogUrl = (premiumSettingsForm.providerCatalogUrl || globalSettings?.providerCatalogUrl || 'https://apiprotal.com').trim();
+      const res = await axios.post('/api/service/rate-check', {
+        providerCatalogUrl: catalogUrl,
+        providerApiUrl: (premiumSettingsForm.providerApiUrl || globalSettings?.providerApiUrl || '').trim(),
+        providerApiKey: (premiumSettingsForm.providerApiKey || globalSettings?.providerApiKey || '').trim()
+      });
+
+      if (!res.data?.success) {
+        if (manual) setRateCheckFeedback({ type: 'err', text: res.data?.error || 'রেট চেক ব্যর্থ হয়েছে।' });
+        return;
+      }
+
+      const ratesByPath: Record<string, number> = res.data.ratesByPath || {};
+      const smmRatesById: Record<string, { name: string; rate: number }> = res.data.smmRatesById || {};
+      const checkedAt = res.data.checkedAt || new Date().toISOString();
+
+      const updatedConfigs: Record<string, ProviderRateConfig> = { ...activeRateConfigs };
+      const existingAlerts: RateAlert[] = [...(globalSettings?.rateAlerts || [])];
+      const newlyTriggeredAlerts: RateAlert[] = [];
+      let matchedCount = 0;
+
+      for (const [key, cfg] of Object.entries(updatedConfigs)) {
+        const prod = products.find((p) => p.id === cfg.serviceId);
+        const slug = getConfiguredEndpointSlugForService(cfg.serviceId, globalSettings, cfg.endpointSlug);
+        let liveRate: number | undefined = undefined;
+
+        if (slug && ratesByPath[slug] !== undefined) {
+          liveRate = Number(ratesByPath[slug]);
+        } else if (prod?.providerServiceId && smmRatesById[String(prod.providerServiceId)] !== undefined) {
+          liveRate = Number(smmRatesById[String(prod.providerServiceId)].rate);
+        }
+
+        if (liveRate !== undefined && Number.isFinite(liveRate)) {
+          matchedCount++;
+          const prevKnown = Number(cfg.expectedCost ?? 0);
+          const sellingPrice = Number(prod?.discountPrice && prod.discountPrice > 0 ? prod.discountPrice : prod?.price || 0);
+          updatedConfigs[key] = {
+            ...cfg,
+            endpointSlug: slug || cfg.endpointSlug,
+            lastSeenCost: liveRate,
+            lastCheckedAt: checkedAt
+          };
+
+          const minMargin = Number(premiumSettingsForm.minProfitMargin ?? globalSettings?.minProfitMargin ?? 0);
+          const isRateIncreased = liveRate > prevKnown;
+          const isLossRisk = sellingPrice > 0 && liveRate >= sellingPrice;
+          const isLowMargin = sellingPrice > 0 && (sellingPrice - liveRate) < minMargin;
+
+          if (isRateIncreased || isLossRisk || isLowMargin) {
+            const alertId = `rate_${cfg.serviceId}_${liveRate}`;
+            const alreadyUnack = existingAlerts.some((a) => a.id === alertId && !a.acknowledged);
+            let autoPaused = false;
+            if ((premiumSettingsForm.isAutoPauseOnLoss || globalSettings?.isAutoPauseOnLoss) && isLossRisk && prod?.isActive) {
+              try {
+                await updateProduct(cfg.serviceId, { isActive: false });
+                autoPaused = true;
+              } catch {}
+            }
+            const reason: RateAlert['reason'] = isLossRisk
+              ? 'loss_risk'
+              : isRateIncreased
+              ? 'rate_increased'
+              : 'low_margin';
+            const message = isLossRisk
+              ? `${cfg.serviceLabel}: প্রোভাইডার রেট ৳${liveRate} হয়েছে যা বিক্রয় মূল্য ৳${sellingPrice}-এর সমান বা বেশি (লস ঝুঁকি!)${autoPaused ? ' — সার্ভিস অটো বন্ধ করা হয়েছে।' : ''}`
+              : isRateIncreased
+              ? `${cfg.serviceLabel}: প্রোভাইডার রেট ৳${prevKnown} থেকে বেড়ে ৳${liveRate} হয়েছে (বিক্রয় মূল্য ৳${sellingPrice})।`
+              : `${cfg.serviceLabel}: নিট লাভ ৳${(sellingPrice - liveRate).toFixed(2)} (মার্জিন কম)।`;
+
+            const newAlert: RateAlert = {
+              id: alertId,
+              serviceId: cfg.serviceId,
+              serviceLabel: cfg.serviceLabel,
+              endpointSlug: slug || cfg.endpointSlug,
+              previousCost: prevKnown,
+              newCost: liveRate,
+              sellingPrice,
+              reason,
+              message,
+              source: 'catalog_check',
+              autoPaused,
+              acknowledged: false,
+              createdAt: checkedAt
+            };
+            if (!alreadyUnack) {
+              newlyTriggeredAlerts.push(newAlert);
+            }
+          }
+        }
+      }
+
+      const mergedAlerts = mergeRateAlerts(existingAlerts, newlyTriggeredAlerts);
+      setPremiumSettingsForm((prev) => ({
+        ...prev,
+        providerRateConfigs: updatedConfigs,
+        rateAlerts: mergedAlerts,
+        lastRateCheckAt: checkedAt
+      }));
+
+      await updateGlobalSettings({
+        providerRateConfigs: updatedConfigs,
+        rateAlerts: mergedAlerts,
+        lastRateCheckAt: checkedAt
+      });
+
+      if (newlyTriggeredAlerts.length > 0) {
+        if (globalSettings?.isRateAlertAudioEnabled ?? true) {
+          playRateAlertSignalBeep();
+        }
+        await dispatchRateSignalNotifications(
+          globalSettings,
+          'API প্রোভাইডার রেট সতর্কতা!',
+          newlyTriggeredAlerts.map((a) => `• ${a.message}`).join('\n')
+        );
+        if (manual) {
+          setRateCheckFeedback({
+            type: 'warn',
+            text: `সতর্কতা! ${newlyTriggeredAlerts.length}টি সার্ভিসে রেট বৃদ্ধি বা লস ঝুঁকি ধরা পড়েছে!`
+          });
+        }
+      } else if (manual) {
+        setRateCheckFeedback({
+          type: 'ok',
+          text: `চেক সম্পন্ন! ${matchedCount}টি পাবলিক/SMM সার্ভিস রেট যাচাই হয়েছে — নতুন কোনো রেট বৃদ্ধি পাওয়া যায়নি।`
+        });
+      }
+    } catch (err: any) {
+      if (manual) {
+        setRateCheckFeedback({ type: 'err', text: err?.message || 'রেট চেক করতে সমস্যা হয়েছে।' });
+      }
+    } finally {
+      setIsCheckingRates(false);
+    }
+  };
+
+  useEffect(() => {
+    if (autoCheckTriggeredRef.current) return;
+    if (!globalSettings || globalSettings.isRateGuardActive === false) return;
+    const lastMs = globalSettings.lastRateCheckAt ? new Date(globalSettings.lastRateCheckAt).getTime() : 0;
+    const thirtyMinsAgo = Date.now() - 30 * 60 * 1000;
+    if (!lastMs || lastMs < thirtyMinsAgo) {
+      autoCheckTriggeredRef.current = true;
+      runRateGuardCheck(false);
+    }
+  }, [globalSettings?.lastRateCheckAt, globalSettings?.isRateGuardActive]);
+
+  const handleAcknowledgeAllRateAlerts = async () => {
+    const updated = (globalSettings?.rateAlerts || []).map((a) => ({ ...a, acknowledged: true }));
+    setPremiumSettingsForm((prev) => ({ ...prev, rateAlerts: updated }));
+    await updateGlobalSettings({ rateAlerts: updated });
+  };
+
+  const handleAcknowledgeSingleRateAlert = async (alertId: string) => {
+    const updated = (globalSettings?.rateAlerts || []).map((a) => (a.id === alertId ? { ...a, acknowledged: true } : a));
+    setPremiumSettingsForm((prev) => ({ ...prev, rateAlerts: updated }));
+    await updateGlobalSettings({ rateAlerts: updated });
+  };
+
+  const handleSyncExpectedCostFromLastSeen = async (serviceId: number) => {
+    const key = String(serviceId);
+    const current = activeRateConfigs[key];
+    if (!current) return;
+    const nextCost = Number(current.lastSeenCost ?? current.expectedCost);
+    const updatedConfigs = {
+      ...activeRateConfigs,
+      [key]: { ...current, expectedCost: nextCost }
+    };
+    const updatedAlerts = (globalSettings?.rateAlerts || []).map((a) =>
+      a.serviceId === serviceId ? { ...a, acknowledged: true } : a
+    );
+    setPremiumSettingsForm((prev) => ({
+      ...prev,
+      providerRateConfigs: updatedConfigs,
+      rateAlerts: updatedAlerts
+    }));
+    await updateGlobalSettings({
+      providerRateConfigs: updatedConfigs,
+      rateAlerts: updatedAlerts
+    });
+  };
+
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, isSpecial: false },
+    { id: 'rate-guard', label: 'রেট গার্ড (Rate Guard)', icon: ShieldAlert, isSpecial: false },
     { id: 'services', label: 'Services', icon: LayoutGrid, isSpecial: false },
     { id: 'users', label: 'Users', icon: Users, isSpecial: false },
     { id: 'user-approvals', label: 'ইউজার অ্যাপ্রুভ', icon: UserCheck, isSpecial: false },
@@ -1284,6 +1570,14 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
                     isSidebarOpen ? "px-2 py-0.5 ml-auto" : "absolute top-1.5 right-1.5 w-4 h-4 text-[9px]"
                   )}>
                     {pendingApprovalsCount}
+                  </span>
+                )}
+                {item.id === 'rate-guard' && totalRateSignals > 0 && (
+                  <span className={cn(
+                    "bg-rose-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center animate-pulse",
+                    isSidebarOpen ? "px-2 py-0.5 ml-auto" : "absolute top-1.5 right-1.5 w-4 h-4 text-[9px]"
+                  )}>
+                    {totalRateSignals}
                   </span>
                 )}
               </button>
@@ -1551,6 +1845,54 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
         {/* Content Area */}
         <div ref={mainContentRef} className="flex-1 overflow-y-auto p-4 lg:p-8 scroll-smooth">
           <div className="max-w-7xl mx-auto">
+            {totalRateSignals > 0 && (
+              <div className="mb-6 bg-gradient-to-r from-rose-600 via-red-600 to-amber-600 text-white p-4 sm:p-5 rounded-2xl shadow-lg shadow-rose-500/25 border border-rose-400/50 animate-in fade-in duration-300">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center shrink-0">
+                      <AlertTriangle className="w-6 h-6 text-yellow-200 animate-bounce" />
+                    </div>
+                    <div className="space-y-1">
+                      <h3 className="font-black text-base sm:text-lg tracking-tight flex items-center gap-2">
+                        API প্রোভাইডার রেট / লস সতর্কতা সিগনাল! ({totalRateSignals})
+                      </h3>
+                      <div className="text-xs sm:text-sm text-rose-50 space-y-1">
+                        {unacknowledgedRateAlerts.slice(0, 3).map((al) => (
+                          <p key={al.id} className="font-medium">• {al.message}</p>
+                        ))}
+                        {riskyServiceEvaluations
+                          .filter((r) => !unacknowledgedRateAlerts.some((a) => a.serviceId === r.cfg.serviceId))
+                          .slice(0, 3)
+                          .map((r) => (
+                            <p key={r.cfg.serviceId} className="font-medium">
+                              • {r.cfg.serviceLabel}: প্রোভাইডার খরচ ৳{r.evalResult.effectiveCost}, আপনার বিক্রয় মূল্য ৳{r.evalResult.sellingPrice} ({r.evalResult.netProfit <= 0 ? 'লস ঝুঁকি!' : 'লাভ কম'})
+                            </p>
+                          ))}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('rate-guard')}
+                      className="px-4 py-2 bg-white text-rose-700 hover:bg-rose-50 text-xs font-black rounded-xl transition-all shadow-sm cursor-pointer"
+                    >
+                      রেট গার্ড ও দাম ঠিক করুন
+                    </button>
+                    {unacknowledgedRateAlerts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleAcknowledgeAllRateAlerts}
+                        className="px-3 py-2 bg-black/20 hover:bg-black/30 text-white text-xs font-bold rounded-xl transition-all cursor-pointer"
+                      >
+                        সিগনাল ক্লিয়ার করুন
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {activeTab === 'dashboard' && (
               <div className="space-y-8">
                 {/* Page Title */}
@@ -4777,6 +5119,371 @@ Data: ${order.data || "N/A"}`;
               </div>
             )}
 
+            {activeTab === 'rate-guard' && (
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h1 className="text-2xl font-black tracking-tight flex items-center gap-2.5 text-slate-900">
+                      <ShieldAlert className="w-7 h-7 text-rose-600" />
+                      প্রোভাইডার রেট মনিটর ও লস প্রোটেকশন (Rate Guard)
+                    </h1>
+                    <p className="text-sm text-slate-500 mt-1">
+                      প্রোভাইডার (apiprotal.com) সার্ভিসের রেট বাড়ালে বা আপনার বিক্রয় মূল্যের চেয়ে খরচ বেশি হলে সাথে সাথে ওয়েবসাইটে সিগনাল, অ্যালার্ট সাউন্ড এবং টেলিগ্রাম/SMS সতর্কবার্তা পাবেন।
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => runRateGuardCheck(true)}
+                      disabled={isCheckingRates}
+                      className="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 shadow-lg shadow-rose-500/20 disabled:opacity-50 cursor-pointer"
+                    >
+                      <RotateCcw className={cn("w-4 h-4", isCheckingRates && "animate-spin")} />
+                      {isCheckingRates ? 'লাইভ রেট চেক হচ্ছে...' : 'এখনই লাইভ রেট চেক করুন'}
+                    </button>
+                  </div>
+                </div>
+
+                {rateCheckFeedback && (
+                  <div
+                    className={cn(
+                      "p-4 rounded-2xl border text-sm font-bold flex items-center justify-between gap-3",
+                      rateCheckFeedback.type === 'ok'
+                        ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                        : rateCheckFeedback.type === 'warn'
+                        ? "bg-rose-50 border-rose-200 text-rose-800"
+                        : "bg-amber-50 border-amber-200 text-amber-800"
+                    )}
+                  >
+                    <span>{rateCheckFeedback.text}</span>
+                    <button type="button" onClick={() => setRateCheckFeedback(null)} className="p-1 hover:bg-black/5 rounded-lg">
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Protection Controls Card */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                    <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                      <Activity className="w-5 h-5 text-indigo-600" />
+                      অটোমেটিক লস প্রোটেকশন সেটিংস
+                    </h3>
+                    <span className="text-xs text-slate-500 font-medium">
+                      সর্বশেষ চেক: {globalSettings?.lastRateCheckAt ? new Date(globalSettings.lastRateCheckAt).toLocaleString() : 'এখনো চেক হয়নি'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold text-slate-800">রেট গার্ড মনিটরিং</p>
+                        <p className="text-[11px] text-slate-500">লাইভ ও ক্যাটালগ রেট ট্র্যাকিং</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPremiumSettingsForm((prev) => ({ ...prev, isRateGuardActive: !(prev.isRateGuardActive ?? true) }))}
+                        className={cn("w-12 h-6 rounded-full transition-all relative shrink-0", (premiumSettingsForm.isRateGuardActive ?? true) ? "bg-emerald-600" : "bg-slate-300")}
+                      >
+                        <div className={cn("absolute top-1 w-4 h-4 bg-white rounded-full transition-all", (premiumSettingsForm.isRateGuardActive ?? true) ? "left-7" : "left-1")} />
+                      </button>
+                    </div>
+
+                    <div className="p-4 bg-rose-50/70 rounded-xl border border-rose-200 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold text-rose-900">লস হলে সার্ভিস অটো-বন্ধ</p>
+                        <p className="text-[11px] text-rose-700">খরচ ≥ বিক্রয় মূল্য হলে সার্ভিস বন্ধ হবে</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPremiumSettingsForm((prev) => ({ ...prev, isAutoPauseOnLoss: !prev.isAutoPauseOnLoss }))}
+                        className={cn("w-12 h-6 rounded-full transition-all relative shrink-0", premiumSettingsForm.isAutoPauseOnLoss ? "bg-rose-600" : "bg-slate-300")}
+                      >
+                        <div className={cn("absolute top-1 w-4 h-4 bg-white rounded-full transition-all", premiumSettingsForm.isAutoPauseOnLoss ? "left-7" : "left-1")} />
+                      </button>
+                    </div>
+
+                    <div className="p-4 bg-amber-50/70 rounded-xl border border-amber-200 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-bold text-amber-900 flex items-center gap-1">
+                          <Volume2 className="w-3.5 h-3.5" />
+                          সাউন্ড সিগনাল অ্যালার্ট
+                        </p>
+                        <p className="text-[11px] text-amber-700">সতর্কতা এলে সাইটে বিপ সাউন্ড বাজবে</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPremiumSettingsForm((prev) => ({ ...prev, isRateAlertAudioEnabled: !(prev.isRateAlertAudioEnabled ?? true) }))}
+                        className={cn("w-12 h-6 rounded-full transition-all relative shrink-0", (premiumSettingsForm.isRateAlertAudioEnabled ?? true) ? "bg-amber-600" : "bg-slate-300")}
+                      >
+                        <div className={cn("absolute top-1 w-4 h-4 bg-white rounded-full transition-all", (premiumSettingsForm.isRateAlertAudioEnabled ?? true) ? "left-7" : "left-1")} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-700">প্রোভাইডার ক্যাটালগ URL (Public Rate Page)</label>
+                      <input
+                        type="text"
+                        value={premiumSettingsForm.providerCatalogUrl || ''}
+                        onChange={(e) => setPremiumSettingsForm((prev) => ({ ...prev, providerCatalogUrl: e.target.value }))}
+                        placeholder="https://apiprotal.com"
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-700">ন্যূনতম লাভের সীমা (Min Profit Margin ৳)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={premiumSettingsForm.minProfitMargin ?? 0}
+                        onChange={(e) => setPremiumSettingsForm((prev) => ({ ...prev, minProfitMargin: Math.max(0, Number(e.target.value) || 0) }))}
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await updateGlobalSettings({
+                          isRateGuardActive: premiumSettingsForm.isRateGuardActive ?? true,
+                          isAutoPauseOnLoss: Boolean(premiumSettingsForm.isAutoPauseOnLoss),
+                          isRateAlertAudioEnabled: premiumSettingsForm.isRateAlertAudioEnabled ?? true,
+                          minProfitMargin: Math.max(0, Number(premiumSettingsForm.minProfitMargin) || 0),
+                          providerCatalogUrl: (premiumSettingsForm.providerCatalogUrl || 'https://apiprotal.com').trim(),
+                          providerRateConfigs: activeRateConfigs
+                        });
+                        setSuccessMessage({ title: 'সংরক্ষিত!', message: 'রেট গার্ড সেটিংস ও বেসলাইন খরচ সফলভাবে সেভ হয়েছে।' });
+                        setShowSuccess(true);
+                      }}
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold shadow-sm cursor-pointer"
+                    >
+                      রেট গার্ড সেটিংস সেভ করুন
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live Alerts Log */}
+                {(globalSettings?.rateAlerts || []).length > 0 && (
+                  <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div className="p-5 border-b border-slate-100 flex items-center justify-between">
+                      <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                        <Bell className="w-5 h-5 text-rose-600" />
+                        সাম্প্রতিক রেট সতর্কতা লগ ({unacknowledgedRateAlerts.length} নতুন)
+                      </h3>
+                      {unacknowledgedRateAlerts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleAcknowledgeAllRateAlerts}
+                          className="text-xs font-bold text-rose-600 hover:text-rose-700 bg-rose-50 px-3 py-1.5 rounded-lg cursor-pointer"
+                        >
+                          সব ক্লিয়ার করুন
+                        </button>
+                      )}
+                    </div>
+                    <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                      {(globalSettings?.rateAlerts || []).map((al) => (
+                        <div key={al.id} className={cn("p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3", !al.acknowledged ? "bg-rose-50/50" : "bg-white opacity-70")}>
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className={cn("text-[10px] font-black px-2 py-0.5 rounded-full uppercase", al.reason === 'loss_risk' ? "bg-rose-600 text-white" : al.reason === 'provider_balance_low' ? "bg-amber-600 text-white" : "bg-orange-500 text-white")}>
+                                {al.reason === 'loss_risk' ? 'লস ঝুঁকি' : al.reason === 'provider_balance_low' ? 'ব্যালেন্স কম' : al.reason === 'rate_increased' ? 'রেট বেড়েছে' : 'লাভ কম'}
+                              </span>
+                              <span className="text-xs font-bold text-slate-900">{al.serviceLabel}</span>
+                              <span className="text-[11px] text-slate-400">{new Date(al.createdAt).toLocaleString()}</span>
+                            </div>
+                            <p className="text-xs text-slate-700 font-medium">{al.message}</p>
+                          </div>
+                          {!al.acknowledged && (
+                            <button
+                              type="button"
+                              onClick={() => handleAcknowledgeSingleRateAlert(al.id)}
+                              className="px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-lg text-xs font-bold shrink-0 cursor-pointer"
+                            >
+                              ঠিক আছে
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Per-Service Cost vs Selling Price Matrix */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                        <TrendingUp className="w-5 h-5 text-indigo-600" />
+                        সার্ভিস ভিত্তিক খরচ বনাম বিক্রয় মূল্য মনিটর
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        প্রতিটি API সার্ভিসের জানা খরচ (৳) ও এন্ডপয়েন্ট স্লাগ সেট করুন — প্রোভাইডার রেট বাড়ালেই সিগনাল দিবে।
+                      </p>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
+                          <th className="py-3 px-4">সার্ভিস</th>
+                          <th className="py-3 px-4">Endpoint Slug</th>
+                          <th className="py-3 px-4">আপনার জানা খরচ (৳)</th>
+                          <th className="py-3 px-4">লাইভ / সর্বশেষ রেট</th>
+                          <th className="py-3 px-4">বিক্রয় মূল্য (৳)</th>
+                          <th className="py-3 px-4">নিট লাভ</th>
+                          <th className="py-3 px-4">স্ট্যাটাস / অ্যাকশন</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-xs">
+                        {Object.values(activeRateConfigs).map((cfg) => {
+                          const prod = products.find((p) => p.id === cfg.serviceId);
+                          const isApiOn = isServiceApiEnabledInSettings(cfg.serviceId, globalSettings);
+                          const evalInfo = evaluateServiceRateRisk(cfg, prod, minMarginSetting);
+                          const draftPrice = inlineSellingPrices[cfg.serviceId] ?? String(prod?.price ?? evalInfo.sellingPrice ?? 0);
+
+                          return (
+                            <tr key={cfg.serviceId} className={cn(evalInfo.status === 'loss_risk' ? "bg-rose-50/50" : evalInfo.status === 'rate_increased' ? "bg-amber-50/50" : "hover:bg-slate-50/60")}>
+                              <td className="py-3.5 px-4">
+                                <div className="font-bold text-slate-900">{cfg.serviceLabel}</div>
+                                <div className="flex items-center gap-1.5 mt-1">
+                                  <span className={cn("px-1.5 py-0.5 rounded text-[10px] font-bold", isApiOn ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500")}>
+                                    {isApiOn ? 'API ON' : 'Manual'}
+                                  </span>
+                                  {prod && (
+                                    <span className={cn("px-1.5 py-0.5 rounded text-[10px] font-bold", prod.isActive ? "bg-indigo-50 text-indigo-700" : "bg-rose-100 text-rose-700")}>
+                                      {prod.isActive ? 'সার্ভিস চালু' : 'সার্ভিস বন্ধ'}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-3.5 px-4">
+                                <input
+                                  type="text"
+                                  value={cfg.endpointSlug || ''}
+                                  onChange={(e) => {
+                                    const next = {
+                                      ...activeRateConfigs,
+                                      [String(cfg.serviceId)]: { ...cfg, endpointSlug: e.target.value }
+                                    };
+                                    setPremiumSettingsForm((prev) => ({ ...prev, providerRateConfigs: next }));
+                                  }}
+                                  className="w-40 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-mono text-[11px] outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                              </td>
+                              <td className="py-3.5 px-4">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step="0.5"
+                                  value={cfg.expectedCost}
+                                  onChange={(e) => {
+                                    const nextCost = Math.max(0, Number(e.target.value) || 0);
+                                    const next = {
+                                      ...activeRateConfigs,
+                                      [String(cfg.serviceId)]: { ...cfg, expectedCost: nextCost }
+                                    };
+                                    setPremiumSettingsForm((prev) => ({ ...prev, providerRateConfigs: next }));
+                                  }}
+                                  className="w-24 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-mono font-bold text-slate-800 outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                              </td>
+                              <td className="py-3.5 px-4 font-mono">
+                                {cfg.lastSeenCost !== undefined ? (
+                                  <div>
+                                    <span className={cn("font-black", cfg.lastSeenCost > cfg.expectedCost ? "text-rose-600" : "text-slate-800")}>
+                                      ৳{cfg.lastSeenCost}
+                                    </span>
+                                    {cfg.lastSeenCost > cfg.expectedCost && (
+                                      <span className="ml-1 text-[10px] font-bold text-rose-600">
+                                        (+৳{(cfg.lastSeenCost - cfg.expectedCost).toFixed(2)})
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-400">চেক হয়নি</span>
+                                )}
+                              </td>
+                              <td className="py-3.5 px-4">
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={draftPrice}
+                                    onChange={(e) => setInlineSellingPrices((prev) => ({ ...prev, [cfg.serviceId]: e.target.value }))}
+                                    className="w-20 px-2 py-1.5 bg-white border border-slate-200 rounded-lg font-mono font-bold text-slate-900 outline-none focus:ring-2 focus:ring-indigo-500"
+                                  />
+                                  {prod && Number(draftPrice) !== Number(prod.price) && (
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const newP = Math.max(0, Number(draftPrice) || 0);
+                                        await updateProduct(cfg.serviceId, { price: newP });
+                                        setInlineSellingPrices((prev) => {
+                                          const copy = { ...prev };
+                                          delete copy[cfg.serviceId];
+                                          return copy;
+                                        });
+                                      }}
+                                      className="px-2 py-1.5 bg-indigo-600 text-white rounded-lg text-[10px] font-bold hover:bg-indigo-700 cursor-pointer"
+                                    >
+                                      দাম সেভ
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-3.5 px-4 font-mono font-black">
+                                <span className={cn(evalInfo.netProfit <= 0 ? "text-rose-600" : evalInfo.status === 'low_margin' ? "text-amber-600" : "text-emerald-600")}>
+                                  ৳{evalInfo.netProfit}
+                                </span>
+                              </td>
+                              <td className="py-3.5 px-4">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={cn(
+                                      "px-2 py-1 rounded-lg text-[10px] font-bold",
+                                      evalInfo.status === 'loss_risk'
+                                        ? "bg-rose-600 text-white"
+                                        : evalInfo.status === 'rate_increased'
+                                        ? "bg-orange-500 text-white"
+                                        : evalInfo.status === 'low_margin'
+                                        ? "bg-amber-100 text-amber-800"
+                                        : "bg-emerald-100 text-emerald-700"
+                                    )}
+                                  >
+                                    {evalInfo.status === 'loss_risk'
+                                      ? 'লস ঝুঁকি!'
+                                      : evalInfo.status === 'rate_increased'
+                                      ? 'রেট বেড়েছে!'
+                                      : evalInfo.status === 'low_margin'
+                                      ? 'লাভ কম'
+                                      : 'লাভজনক'}
+                                  </span>
+                                  {cfg.lastSeenCost !== undefined && cfg.lastSeenCost !== cfg.expectedCost && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSyncExpectedCostFromLastSeen(cfg.serviceId)}
+                                      className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer"
+                                      title="নতুন প্রোভাইডার রেটটি বেসলাইন হিসেবে সেভ করুন"
+                                    >
+                                      রেট মেনে নিন
+                                    </button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {activeTab === 'settings' && (
               <div className="space-y-8">
                 <div>
@@ -6038,6 +6745,369 @@ Data: ${order.data || "N/A"}`;
                         </div>
                       </div>
 
+                      {/* Server Copy Official (NID Verify) API Settings */}
+                      <div className="bg-white p-4 rounded-lg border border-slate-200 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h5 className="font-bold text-slate-800">সার্ভার কপি (Server Copy Official)</h5>
+                            <p className="text-[11px] text-slate-500">NID ও জন্ম তারিখ দিয়ে অফিশিয়াল সার্ভার কপি API (/api/v1/nid-verify)</p>
+                          </div>
+                          <div className="flex items-center gap-4">
+                            <label className="relative inline-flex items-center cursor-pointer" title="Maintenance Mode">
+                              <input 
+                                type="checkbox" 
+                                className="sr-only peer"
+                                checked={premiumSettingsForm.isNidVerifyMaintenance}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, isNidVerifyMaintenance: e.target.checked })}
+                              />
+                              <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-red-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-500"></div>
+                              <span className="ml-3 text-xs font-medium text-slate-700">
+                                {premiumSettingsForm.isNidVerifyMaintenance ? 'Maintenance ON' : 'Maintenance OFF'}
+                              </span>
+                            </label>
+                            <label className="relative inline-flex items-center cursor-pointer" title="API Mode">
+                              <input 
+                                type="checkbox" 
+                                className="sr-only peer"
+                                checked={premiumSettingsForm.isNidVerifyApiActive}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, isNidVerifyApiActive: e.target.checked })}
+                              />
+                              <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-teal-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-teal-600"></div>
+                              <span className="ml-3 text-xs font-medium text-slate-700">
+                                {premiumSettingsForm.isNidVerifyApiActive ? 'API Mode' : 'Manual Mode'}
+                              </span>
+                            </label>
+                          </div>
+                        </div>
+                        {premiumSettingsForm.isNidVerifyApiActive && (
+                          <div className="space-y-4 pt-2 border-t border-slate-100">
+                            <div className="flex items-center justify-between p-2 bg-teal-50 rounded-lg border border-teal-100">
+                              <span className="text-xs font-bold text-teal-700">Token Based Auth</span>
+                              <div 
+                                className={cn(
+                                  "w-10 h-5 rounded-full transition-all relative cursor-pointer",
+                                  premiumSettingsForm.isNidVerifyTokenBased ? "bg-teal-600" : "bg-slate-300"
+                                )} 
+                                onClick={() => setPremiumSettingsForm(prev => ({ ...prev, isNidVerifyTokenBased: !prev.isNidVerifyTokenBased }))}
+                              >
+                                <div className={cn(
+                                  "absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all shadow-sm",
+                                  premiumSettingsForm.isNidVerifyTokenBased ? "left-5.5" : "left-0.5"
+                                )} />
+                              </div>
+                            </div>
+
+                            {premiumSettingsForm.isNidVerifyTokenBased && (
+                              <div className="space-y-2">
+                                <label className="text-sm font-medium text-slate-700">Token URL / Endpoint</label>
+                                <input 
+                                  type="text"
+                                  value={premiumSettingsForm.nidVerifyTokenUrl || ''}
+                                  onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, nidVerifyTokenUrl: e.target.value })}
+                                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none transition-all text-xs"
+                                  placeholder="https://api.provider.com/v1/login"
+                                />
+                              </div>
+                            )}
+
+                            <div className="space-y-2">
+                              <label className="text-sm font-medium text-slate-700">API Endpoint URL</label>
+                              <input 
+                                type="text"
+                                value={premiumSettingsForm.nidVerifyApiUrl || ''}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, nidVerifyApiUrl: e.target.value })}
+                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none transition-all text-xs"
+                                placeholder="https://apiprotal.com/api/v1/nid-verify"
+                              />
+                            </div>
+
+                            <div className="space-y-2">
+                              <label className="text-sm font-medium text-slate-700">API Key / Secret Token</label>
+                              <div className="relative">
+                                <input 
+                                  type={showNidVerifyApiKey ? "text" : "password"}
+                                  autoComplete="off"
+                                  value={premiumSettingsForm.nidVerifyApiKey || ''}
+                                  onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, nidVerifyApiKey: e.target.value })}
+                                  className="w-full pl-4 pr-11 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none transition-all font-mono text-xs"
+                                  placeholder="Enter API Key for Server Copy (NID Verify)"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowNidVerifyApiKey(prev => !prev)}
+                                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                                  title={showNidVerifyApiKey ? 'Hide API Key' : 'Show API Key'}
+                                >
+                                  {showNidVerifyApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                        <div className="pt-2 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await updateGlobalSettings({
+                                isNidVerifyApiActive: premiumSettingsForm.isNidVerifyApiActive,
+                                isNidVerifyMaintenance: premiumSettingsForm.isNidVerifyMaintenance,
+                                isNidVerifyTokenBased: premiumSettingsForm.isNidVerifyTokenBased,
+                                nidVerifyTokenUrl: (premiumSettingsForm.nidVerifyTokenUrl || '').trim(),
+                                nidVerifyApiUrl: (premiumSettingsForm.nidVerifyApiUrl || '').trim(),
+                                nidVerifyApiKey: (premiumSettingsForm.nidVerifyApiKey || '').trim()
+                              });
+                              setSuccessMessage({ title: 'Success!', message: 'Server Copy (NID Verify) API settings saved successfully.' });
+                              setShowSuccess(true);
+                            }}
+                            className="bg-teal-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-teal-700 transition-all shadow-sm active:scale-95"
+                          >
+                            Save Server Copy (NID Verify) Settings
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* NID to TIN Checker API Settings */}
+                      <div className="bg-white p-4 rounded-lg border border-slate-200 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h5 className="font-bold text-slate-800">NID to TIN Checker</h5>
+                            <p className="text-[11px] text-slate-500">NID নম্বর দিয়ে TIN নম্বর ও তথ্য যাচাই API (/api/v1/nidtotinck)</p>
+                          </div>
+                          <div className="flex items-center gap-4">
+                            <label className="relative inline-flex items-center cursor-pointer" title="Maintenance Mode">
+                              <input 
+                                type="checkbox" 
+                                className="sr-only peer"
+                                checked={premiumSettingsForm.isNidToTinMaintenance}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, isNidToTinMaintenance: e.target.checked })}
+                              />
+                              <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-red-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-500"></div>
+                              <span className="ml-3 text-xs font-medium text-slate-700">
+                                {premiumSettingsForm.isNidToTinMaintenance ? 'Maintenance ON' : 'Maintenance OFF'}
+                              </span>
+                            </label>
+                            <label className="relative inline-flex items-center cursor-pointer" title="API Mode">
+                              <input 
+                                type="checkbox" 
+                                className="sr-only peer"
+                                checked={premiumSettingsForm.isNidToTinApiActive}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, isNidToTinApiActive: e.target.checked })}
+                              />
+                              <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-amber-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
+                              <span className="ml-3 text-xs font-medium text-slate-700">
+                                {premiumSettingsForm.isNidToTinApiActive ? 'API Mode' : 'Manual Mode'}
+                              </span>
+                            </label>
+                          </div>
+                        </div>
+                        {premiumSettingsForm.isNidToTinApiActive && (
+                          <div className="space-y-4 pt-2 border-t border-slate-100">
+                            <div className="flex items-center justify-between p-2 bg-amber-50 rounded-lg border border-amber-100">
+                              <span className="text-xs font-bold text-amber-700">Token Based Auth</span>
+                              <div 
+                                className={cn(
+                                  "w-10 h-5 rounded-full transition-all relative cursor-pointer",
+                                  premiumSettingsForm.isNidToTinTokenBased ? "bg-amber-600" : "bg-slate-300"
+                                )} 
+                                onClick={() => setPremiumSettingsForm(prev => ({ ...prev, isNidToTinTokenBased: !prev.isNidToTinTokenBased }))}
+                              >
+                                <div className={cn(
+                                  "absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all shadow-sm",
+                                  premiumSettingsForm.isNidToTinTokenBased ? "left-5.5" : "left-0.5"
+                                )} />
+                              </div>
+                            </div>
+
+                            {premiumSettingsForm.isNidToTinTokenBased && (
+                              <div className="space-y-2">
+                                <label className="text-sm font-medium text-slate-700">Token URL / Endpoint</label>
+                                <input 
+                                  type="text"
+                                  value={premiumSettingsForm.nidToTinTokenUrl || ''}
+                                  onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, nidToTinTokenUrl: e.target.value })}
+                                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none transition-all text-xs"
+                                  placeholder="https://api.provider.com/v1/login"
+                                />
+                              </div>
+                            )}
+
+                            <div className="space-y-2">
+                              <label className="text-sm font-medium text-slate-700">API Endpoint URL</label>
+                              <input 
+                                type="text"
+                                value={premiumSettingsForm.nidToTinApiUrl || ''}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, nidToTinApiUrl: e.target.value })}
+                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none transition-all text-xs"
+                                placeholder="https://apiprotal.com/api/v1/nidtotinck"
+                              />
+                            </div>
+
+                            <div className="space-y-2">
+                              <label className="text-sm font-medium text-slate-700">API Key / Secret Token</label>
+                              <div className="relative">
+                                <input 
+                                  type={showNidToTinApiKey ? "text" : "password"}
+                                  autoComplete="off"
+                                  value={premiumSettingsForm.nidToTinApiKey || ''}
+                                  onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, nidToTinApiKey: e.target.value })}
+                                  className="w-full pl-4 pr-11 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none transition-all font-mono text-xs"
+                                  placeholder="Enter API Key for NID to TIN Checker"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowNidToTinApiKey(prev => !prev)}
+                                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                                  title={showNidToTinApiKey ? 'Hide API Key' : 'Show API Key'}
+                                >
+                                  {showNidToTinApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                        <div className="pt-2 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await updateGlobalSettings({
+                                isNidToTinApiActive: premiumSettingsForm.isNidToTinApiActive,
+                                isNidToTinMaintenance: premiumSettingsForm.isNidToTinMaintenance,
+                                isNidToTinTokenBased: premiumSettingsForm.isNidToTinTokenBased,
+                                nidToTinTokenUrl: (premiumSettingsForm.nidToTinTokenUrl || '').trim(),
+                                nidToTinApiUrl: (premiumSettingsForm.nidToTinApiUrl || '').trim(),
+                                nidToTinApiKey: (premiumSettingsForm.nidToTinApiKey || '').trim()
+                              });
+                              setSuccessMessage({ title: 'Success!', message: 'NID to TIN Checker API settings saved successfully.' });
+                              setShowSuccess(true);
+                            }}
+                            className="bg-amber-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-amber-700 transition-all shadow-sm active:scale-95"
+                          >
+                            Save NID to TIN Settings
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Nagad PIN Reset API Settings */}
+                      <div className="bg-white p-4 rounded-lg border border-slate-200 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h5 className="font-bold text-slate-800">নগদ পিন রিসেট (Nagad PIN Reset)</h5>
+                            <p className="text-[11px] text-slate-500">১১ ডিজিটের নগদ মোবাইল নম্বর দিয়ে ইনস্ট্যান্ট পিন রিসেট API (/api/v1/nagadpinreset)</p>
+                          </div>
+                          <div className="flex items-center gap-4">
+                            <label className="relative inline-flex items-center cursor-pointer" title="Maintenance Mode">
+                              <input 
+                                type="checkbox" 
+                                className="sr-only peer"
+                                checked={premiumSettingsForm.isNagadPinResetMaintenance}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, isNagadPinResetMaintenance: e.target.checked })}
+                              />
+                              <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-red-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-red-500"></div>
+                              <span className="ml-3 text-xs font-medium text-slate-700">
+                                {premiumSettingsForm.isNagadPinResetMaintenance ? 'Maintenance ON' : 'Maintenance OFF'}
+                              </span>
+                            </label>
+                            <label className="relative inline-flex items-center cursor-pointer" title="API Mode">
+                              <input 
+                                type="checkbox" 
+                                className="sr-only peer"
+                                checked={premiumSettingsForm.isNagadPinResetApiActive}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, isNagadPinResetApiActive: e.target.checked })}
+                              />
+                              <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-orange-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-600"></div>
+                              <span className="ml-3 text-xs font-medium text-slate-700">
+                                {premiumSettingsForm.isNagadPinResetApiActive ? 'API Mode' : 'Manual Mode'}
+                              </span>
+                            </label>
+                          </div>
+                        </div>
+                        {premiumSettingsForm.isNagadPinResetApiActive && (
+                          <div className="space-y-4 pt-2 border-t border-slate-100">
+                            <div className="flex items-center justify-between p-2 bg-orange-50 rounded-lg border border-orange-100">
+                              <span className="text-xs font-bold text-orange-700">Token Based Auth</span>
+                              <div 
+                                className={cn(
+                                  "w-10 h-5 rounded-full transition-all relative cursor-pointer",
+                                  premiumSettingsForm.isNagadPinResetTokenBased ? "bg-orange-600" : "bg-slate-300"
+                                )} 
+                                onClick={() => setPremiumSettingsForm(prev => ({ ...prev, isNagadPinResetTokenBased: !prev.isNagadPinResetTokenBased }))}
+                              >
+                                <div className={cn(
+                                  "absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all shadow-sm",
+                                  premiumSettingsForm.isNagadPinResetTokenBased ? "left-5.5" : "left-0.5"
+                                )} />
+                              </div>
+                            </div>
+
+                            {premiumSettingsForm.isNagadPinResetTokenBased && (
+                              <div className="space-y-2">
+                                <label className="text-sm font-medium text-slate-700">Token URL / Endpoint</label>
+                                <input 
+                                  type="text"
+                                  value={premiumSettingsForm.nagadPinResetTokenUrl || ''}
+                                  onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, nagadPinResetTokenUrl: e.target.value })}
+                                  className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none transition-all text-xs"
+                                  placeholder="https://api.provider.com/v1/login"
+                                />
+                              </div>
+                            )}
+
+                            <div className="space-y-2">
+                              <label className="text-sm font-medium text-slate-700">API Endpoint URL</label>
+                              <input 
+                                type="text"
+                                value={premiumSettingsForm.nagadPinResetApiUrl || ''}
+                                onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, nagadPinResetApiUrl: e.target.value })}
+                                className="w-full px-4 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none transition-all text-xs"
+                                placeholder="https://apiprotal.com/api/v1/nagadpinreset"
+                              />
+                            </div>
+
+                            <div className="space-y-2">
+                              <label className="text-sm font-medium text-slate-700">API Key / Secret Token</label>
+                              <div className="relative">
+                                <input 
+                                  type={showNagadPinResetApiKey ? "text" : "password"}
+                                  autoComplete="off"
+                                  value={premiumSettingsForm.nagadPinResetApiKey || ''}
+                                  onChange={(e) => setPremiumSettingsForm({ ...premiumSettingsForm, nagadPinResetApiKey: e.target.value })}
+                                  className="w-full pl-4 pr-11 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none transition-all font-mono text-xs"
+                                  placeholder="Enter API Key for Nagad PIN Reset"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowNagadPinResetApiKey(prev => !prev)}
+                                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                                  title={showNagadPinResetApiKey ? 'Hide API Key' : 'Show API Key'}
+                                >
+                                  {showNagadPinResetApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                        <div className="pt-2 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await updateGlobalSettings({
+                                isNagadPinResetApiActive: premiumSettingsForm.isNagadPinResetApiActive,
+                                isNagadPinResetMaintenance: premiumSettingsForm.isNagadPinResetMaintenance,
+                                isNagadPinResetTokenBased: premiumSettingsForm.isNagadPinResetTokenBased,
+                                nagadPinResetTokenUrl: (premiumSettingsForm.nagadPinResetTokenUrl || '').trim(),
+                                nagadPinResetApiUrl: (premiumSettingsForm.nagadPinResetApiUrl || '').trim(),
+                                nagadPinResetApiKey: (premiumSettingsForm.nagadPinResetApiKey || '').trim()
+                              });
+                              setSuccessMessage({ title: 'Success!', message: 'Nagad PIN Reset API settings saved successfully.' });
+                              setShowSuccess(true);
+                            }}
+                            className="bg-orange-600 text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-orange-700 transition-all shadow-sm active:scale-95"
+                          >
+                            Save Nagad PIN Reset Settings
+                          </button>
+                        </div>
+                      </div>
+
 
                       <p className="text-[10px] text-orange-600 font-medium">
                         * When API Mode is ON, the system will automatically fetch results using the provided API Key. When OFF, orders will be placed manually for admins to process.
@@ -6388,6 +7458,24 @@ Data: ${order.data || "N/A"}`;
                             nidPassSetApiUrl: (premiumSettingsForm.nidPassSetApiUrl || '').trim(),
                             isNidPassSetTokenBased: premiumSettingsForm.isNidPassSetTokenBased,
                             nidPassSetTokenUrl: (premiumSettingsForm.nidPassSetTokenUrl || '').trim(),
+                            isNidVerifyApiActive: premiumSettingsForm.isNidVerifyApiActive,
+                            nidVerifyApiKey: (premiumSettingsForm.nidVerifyApiKey || '').trim(),
+                            nidVerifyApiUrl: (premiumSettingsForm.nidVerifyApiUrl || '').trim(),
+                            isNidVerifyTokenBased: premiumSettingsForm.isNidVerifyTokenBased,
+                            nidVerifyTokenUrl: (premiumSettingsForm.nidVerifyTokenUrl || '').trim(),
+                            isNidVerifyMaintenance: premiumSettingsForm.isNidVerifyMaintenance,
+                            isNidToTinApiActive: premiumSettingsForm.isNidToTinApiActive,
+                            nidToTinApiKey: (premiumSettingsForm.nidToTinApiKey || '').trim(),
+                            nidToTinApiUrl: (premiumSettingsForm.nidToTinApiUrl || '').trim(),
+                            isNidToTinTokenBased: premiumSettingsForm.isNidToTinTokenBased,
+                            nidToTinTokenUrl: (premiumSettingsForm.nidToTinTokenUrl || '').trim(),
+                            isNidToTinMaintenance: premiumSettingsForm.isNidToTinMaintenance,
+                            isNagadPinResetApiActive: premiumSettingsForm.isNagadPinResetApiActive,
+                            nagadPinResetApiKey: (premiumSettingsForm.nagadPinResetApiKey || '').trim(),
+                            nagadPinResetApiUrl: (premiumSettingsForm.nagadPinResetApiUrl || '').trim(),
+                            isNagadPinResetTokenBased: premiumSettingsForm.isNagadPinResetTokenBased,
+                            nagadPinResetTokenUrl: (premiumSettingsForm.nagadPinResetTokenUrl || '').trim(),
+                            isNagadPinResetMaintenance: premiumSettingsForm.isNagadPinResetMaintenance,
                             telegramBotToken: premiumSettingsForm.telegramBotToken,
                             telegramChatId: premiumSettingsForm.telegramChatId,
                             whatsappNotifyNumber: premiumSettingsForm.whatsappNotifyNumber,
@@ -6401,7 +7489,13 @@ Data: ${order.data || "N/A"}`;
                             siteDescription: premiumSettingsForm.siteDescription || 'PLATFORM',
                             logoUrl: premiumSettingsForm.logoUrl || '',
                             blacklistedNumbers: premiumSettingsForm.blacklistedNumbers || [],
-                            blockGovtSeries: premiumSettingsForm.blockGovtSeries ?? true
+                            blockGovtSeries: premiumSettingsForm.blockGovtSeries ?? true,
+                            isRateGuardActive: premiumSettingsForm.isRateGuardActive ?? true,
+                            isAutoPauseOnLoss: Boolean(premiumSettingsForm.isAutoPauseOnLoss),
+                            isRateAlertAudioEnabled: premiumSettingsForm.isRateAlertAudioEnabled ?? true,
+                            minProfitMargin: Math.max(0, Number(premiumSettingsForm.minProfitMargin) || 0),
+                            providerCatalogUrl: (premiumSettingsForm.providerCatalogUrl || 'https://apiprotal.com').trim(),
+                            providerRateConfigs: activeRateConfigs
                           });
                           setSuccessMessage({ title: 'Success!', message: 'Global settings updated successfully.' });
                           setShowSuccess(true);

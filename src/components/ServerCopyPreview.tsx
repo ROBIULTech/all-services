@@ -76,6 +76,14 @@ function normalizePhotoUrl(raw?: string): string {
 function normalizeServerCopyPayload(raw: any): ServerCopyData | null {
   if (!raw || typeof raw !== 'object') return null;
   const candidate =
+    (raw.result?.nidInfo && typeof raw.result.nidInfo === 'object' ? raw.result.nidInfo : null) ||
+    (raw.result?.info && typeof raw.result.info === 'object' ? raw.result.info : null) ||
+    (raw.data?.nidInfo && typeof raw.data.nidInfo === 'object' ? raw.data.nidInfo : null) ||
+    (raw.data?.info && typeof raw.data.info === 'object' ? raw.data.info : null) ||
+    (raw.data?.user && typeof raw.data.user === 'object' ? raw.data.user : null) ||
+    (raw.nidInfo && typeof raw.nidInfo === 'object' ? raw.nidInfo : null) ||
+    (raw.info && typeof raw.info === 'object' ? raw.info : null) ||
+    (raw.user && typeof raw.user === 'object' ? raw.user : null) ||
     (raw.result && typeof raw.result === 'object' ? raw.result : null) ||
     (raw.data && typeof raw.data === 'object' ? raw.data : null) ||
     raw;
@@ -86,15 +94,15 @@ function normalizeServerCopyPayload(raw: any): ServerCopyData | null {
   }
 
   const nationalId = String(
-    candidate.nationalId || candidate.nid || candidate.national_id || raw.nid || ''
+    candidate.nationalId || candidate.nid || candidate.nidNumber || candidate.nidNo || candidate.national_id || raw.nid || ''
   ).trim();
-  const pin = String(candidate.pin || candidate.pinNumber || candidate.pin_no || '').trim();
+  const pin = String(candidate.pin || candidate.pinNumber || candidate.pinNo || candidate.pin_no || '').trim();
   const photo = String(
-    candidate.photo || candidate.image || candidate.picture || candidate.photoUrl || ''
+    candidate.photo || candidate.image || candidate.picture || candidate.photoUrl || candidate.photo_url || ''
   ).trim();
   const photoDataUrl = String(candidate.photoDataUrl || '').trim();
-  const name = String(candidate.name || candidate.nameBn || candidate.name_bn || '').trim();
-  const nameEn = String(candidate.nameEn || candidate.name_en || '').trim();
+  const name = String(candidate.name || candidate.nameBn || candidate.nameBangla || candidate.name_bn || '').trim();
+  const nameEn = String(candidate.nameEn || candidate.nameEnglish || candidate.name_en || '').trim();
 
   if (!nationalId && !pin && !photo && !photoDataUrl && !name && !nameEn) {
     return null;
@@ -138,6 +146,7 @@ export function extractServerCopyDataFromOrder(order?: Order | null): ServerCopy
   if (!order) return null;
   const isServerCopyService =
     order.serviceId === 103 ||
+    order.serviceId === 114 ||
     /সার্ভার\s*কপি|server\s*copy|ছবি\s*বের\s*করুন/i.test(order.serviceTitle || '');
   if (!isServerCopyService) return null;
 
