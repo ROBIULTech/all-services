@@ -164,8 +164,8 @@ export async function downloadTinCertificatePdf(containerEl: HTMLElement, tin?: 
 
   const pageWidth = pdf.internal.pageSize.getWidth(); // 210mm
   const pageHeight = pdf.internal.pageSize.getHeight(); // 297mm
-  const marginX = 12;
-  const marginY = 12;
+  const marginX = 11;
+  const marginY = 10;
   let targetWidth = pageWidth - marginX * 2;
   let targetHeight = (canvas.height * targetWidth) / canvas.width;
   if (targetHeight > pageHeight - marginY * 2) {
@@ -223,10 +223,12 @@ export const TinCertificatePreview: React.FC<TinCertificatePreviewProps> = ({
     }
   }, [autoDownload]);
 
-  const formattedZone = data.taxZone
-    ? /^taxes\s+zone/i.test(data.taxZone)
-      ? data.taxZone
-      : `Taxes Zone ${data.taxZone}`
+  const zoneRaw = (data.taxZone || '').trim();
+  const zoneClean = zoneRaw.replace(/^taxes\s+zone\s*/i, '').trim();
+  const formattedZoneFull = zoneRaw
+    ? /^taxes\s+zone/i.test(zoneRaw)
+      ? zoneRaw
+      : `Taxes Zone ${zoneRaw}`
     : '-';
 
   return (
@@ -256,50 +258,57 @@ export const TinCertificatePreview: React.FC<TinCertificatePreviewProps> = ({
         </div>
       </div>
 
-      {/* Official NBR e-TIN Certificate Sheet (Strict Hex Colors for html2canvas compatibility) */}
+      {/* Exact Official NBR e-TIN Certificate Sheet (A4 Portrait Proportion, Strict Hex Colors for html2canvas) */}
       <div className="w-full overflow-x-auto pb-2 flex justify-center">
         <div
           id="tin-certificate-container"
           ref={containerRef}
           style={{
             backgroundColor: '#ffffff',
-            width: '680px',
-            minWidth: '680px',
-            padding: '22px',
+            width: '720px',
+            minWidth: '720px',
+            padding: '14px',
             boxSizing: 'border-box',
-            fontFamily: "'Times New Roman', Times, Georgia, serif",
-            color: '#111827'
+            fontFamily: 'Arial, Helvetica, sans-serif',
+            color: '#000000'
           }}
         >
+          {/* Outer + Inner Double Frame Border */}
           <div
             style={{
-              border: '2px solid #1e293b',
-              padding: '4px',
-              backgroundColor: '#ffffff'
+              border: '2px solid #000000',
+              padding: '3.5px',
+              backgroundColor: '#ffffff',
+              boxSizing: 'border-box'
             }}
           >
             <div
               style={{
-                border: '1px solid #475569',
-                padding: '28px 34px 24px 34px',
+                border: '1.2px solid #000000',
+                padding: '32px 30px 44px 30px',
+                minHeight: '940px',
                 position: 'relative',
                 backgroundColor: '#ffffff',
-                overflow: 'hidden'
+                boxSizing: 'border-box',
+                overflow: 'hidden',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between'
               }}
             >
-              {/* Subtle Official Crest Watermark */}
+              {/* Official Bangladesh Govt Seal Watermark Behind Particulars */}
               <img
                 src="/nid-assets/govt-seal.png"
                 alt=""
                 style={{
                   position: 'absolute',
                   left: '50%',
-                  top: '50%',
+                  top: '390px',
                   transform: 'translate(-50%, -50%)',
-                  width: '290px',
-                  height: '290px',
+                  width: '340px',
+                  height: '340px',
                   objectFit: 'contain',
-                  opacity: 0.07,
+                  opacity: 0.22,
                   pointerEvents: 'none',
                   zIndex: 0
                 }}
@@ -307,149 +316,142 @@ export const TinCertificatePreview: React.FC<TinCertificatePreviewProps> = ({
 
               <div style={{ position: 'relative', zIndex: 1 }}>
                 {/* Header */}
-                <div style={{ textAlign: 'center', marginBottom: '20px' }}>
+                <div style={{ textAlign: 'center', marginBottom: '30px' }}>
                   <img
                     src="/nid-assets/govt-seal.png"
                     alt="Government of Bangladesh"
                     style={{
-                      width: '62px',
-                      height: '62px',
+                      width: '68px',
+                      height: '68px',
                       objectFit: 'contain',
                       display: 'block',
-                      margin: '0 auto 8px auto'
+                      margin: '0 auto 14px auto'
                     }}
                   />
-                  <div style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a', lineHeight: 1.3 }}>
+                  <div style={{ fontSize: '16.5px', fontWeight: 700, color: '#000000', lineHeight: 1.35 }}>
                     Government of the People&apos;s Republic of Bangladesh
                   </div>
-                  <div style={{ fontSize: '15.5px', fontWeight: 700, color: '#1e293b', marginTop: '2px' }}>
+                  <div style={{ fontSize: '15px', fontWeight: 700, color: '#000000', marginTop: '7px', lineHeight: 1.3 }}>
                     National Board of Revenue
                   </div>
                   <div
                     style={{
-                      fontSize: '15.5px',
-                      fontWeight: 700,
-                      color: '#0f172a',
-                      marginTop: '10px',
-                      textDecoration: 'underline'
+                      fontSize: '14.5px',
+                      fontWeight: 400,
+                      color: '#000000',
+                      marginTop: '11px',
+                      lineHeight: 1.3
                     }}
                   >
                     Taxpayer&apos;s Identification Number (TIN) Certificate
                   </div>
-                  <div
-                    style={{
-                      fontSize: '17px',
-                      fontWeight: 700,
-                      color: '#0f172a',
-                      marginTop: '8px',
-                      letterSpacing: '0.5px'
-                    }}
-                  >
-                    TIN : {data.tin || '-'}
+                  <div style={{ marginTop: '11px' }}>
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        fontSize: '15.5px',
+                        fontWeight: 700,
+                        color: '#000000',
+                        borderBottom: '1.5px solid #000000',
+                        paddingBottom: '1px',
+                        letterSpacing: '0.2px'
+                      }}
+                    >
+                      TIN : {data.tin || '-'}
+                    </span>
                   </div>
                 </div>
 
                 {/* Certification Intro Paragraph */}
                 <p
                   style={{
-                    fontSize: '13.5px',
-                    lineHeight: 1.65,
-                    color: '#111827',
-                    marginBottom: '18px',
-                    textAlign: 'justify'
+                    fontSize: '12.6px',
+                    lineHeight: 1.55,
+                    color: '#000000',
+                    marginBottom: '14px',
+                    textAlign: 'left'
                   }}
                 >
                   This is to Certify that{' '}
-                  <strong style={{ color: '#0f172a' }}>{data.nameEn || '-'}</strong> is a Registered Taxpayer of National Board of Revenue under the jurisdiction of{' '}
-                  <strong style={{ color: '#0f172a' }}>{data.taxCircle || '-'}</strong>,{' '}
-                  <strong style={{ color: '#0f172a' }}>{formattedZone}</strong>.
+                  <strong style={{ fontWeight: 700 }}>{data.nameEn || '-'}</strong> is a Registered Taxpayer of National Board of Revenue under the jurisdiction of{' '}
+                  <strong style={{ fontWeight: 700 }}>{data.taxCircle || '-'}</strong> , Taxes Zone{' '}
+                  <strong style={{ fontWeight: 700 }}>{zoneClean || '-'}</strong>.
                 </p>
 
-                {/* Taxpayer Particulars */}
-                <div style={{ marginBottom: '18px' }}>
+                {/* Taxpayer's Particulars */}
+                <div style={{ marginBottom: '26px' }}>
                   <div
                     style={{
-                      fontSize: '14px',
+                      fontSize: '12.8px',
                       fontWeight: 700,
-                      textDecoration: 'underline',
-                      marginBottom: '10px',
-                      color: '#0f172a'
+                      marginBottom: '12px',
+                      color: '#000000'
                     }}
                   >
                     Taxpayer&apos;s Particulars :
                   </div>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13.2px', lineHeight: 1.55 }}>
-                    <tbody>
-                      <tr>
-                        <td style={{ width: '175px', padding: '3px 6px 3px 0', verticalAlign: 'top' }}>1) Name</td>
-                        <td style={{ width: '14px', padding: '3px 4px', verticalAlign: 'top' }}>:</td>
-                        <td style={{ padding: '3px 0', fontWeight: 700, verticalAlign: 'top' }}>{data.nameEn || '-'}</td>
-                      </tr>
-                      <tr>
-                        <td style={{ padding: '3px 6px 3px 0', verticalAlign: 'top' }}>2) Father&apos;s Name</td>
-                        <td style={{ padding: '3px 4px', verticalAlign: 'top' }}>:</td>
-                        <td style={{ padding: '3px 0', verticalAlign: 'top' }}>{data.fatherName || '-'}</td>
-                      </tr>
-                      <tr>
-                        <td style={{ padding: '3px 6px 3px 0', verticalAlign: 'top' }}>3) Mother&apos;s Name</td>
-                        <td style={{ padding: '3px 4px', verticalAlign: 'top' }}>:</td>
-                        <td style={{ padding: '3px 0', verticalAlign: 'top' }}>{data.motherName || '-'}</td>
-                      </tr>
-                      <tr>
-                        <td style={{ padding: '3px 6px 3px 0', verticalAlign: 'top' }}>4.a) Current Address</td>
-                        <td style={{ padding: '3px 4px', verticalAlign: 'top' }}>:</td>
-                        <td style={{ padding: '3px 0', verticalAlign: 'top' }}>{data.presentAddress || '-'}</td>
-                      </tr>
-                      <tr>
-                        <td style={{ padding: '3px 6px 3px 0', verticalAlign: 'top' }}>4.b) Permanent Address</td>
-                        <td style={{ padding: '3px 4px', verticalAlign: 'top' }}>:</td>
-                        <td style={{ padding: '3px 0', verticalAlign: 'top' }}>{data.permanentAddress || '-'}</td>
-                      </tr>
-                      <tr>
-                        <td style={{ padding: '3px 6px 3px 0', verticalAlign: 'top' }}>5) Previous TIN</td>
-                        <td style={{ padding: '3px 4px', verticalAlign: 'top' }}>:</td>
-                        <td style={{ padding: '3px 0', verticalAlign: 'top' }}>{data.previousTIN || 'Not Applicable'}</td>
-                      </tr>
-                      <tr>
-                        <td style={{ padding: '3px 6px 3px 0', verticalAlign: 'top' }}>6) Status</td>
-                        <td style={{ padding: '3px 4px', verticalAlign: 'top' }}>:</td>
-                        <td style={{ padding: '3px 0', verticalAlign: 'top' }}>{data.status || 'Individual'}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                {/* Issue Date */}
-                <div style={{ fontSize: '13.2px', marginBottom: '18px', color: '#111827' }}>
-                  <strong>Date :</strong> {data.date || '-'}
-                </div>
-
-                {/* Please Note */}
-                <div style={{ fontSize: '12px', lineHeight: 1.55, color: '#1f2937', marginBottom: '26px' }}>
-                  <div style={{ fontWeight: 700, textDecoration: 'underline', marginBottom: '4px' }}>
-                    Please Note:
-                  </div>
-                  <div style={{ paddingLeft: '14px' }}>
-                    <div>1. A Taxpayer is liable to file the Return of Income under section 166 of the Income Tax Act, 2023.</div>
-                    <div>2. Failure to file Return of Income under Section 166 is liable to-</div>
-                    <div style={{ paddingLeft: '18px' }}>
-                      <div>(a) Penalty under section 266; and</div>
-                      <div>(b) Prosecution under section 311 of the Income Tax Act, 2023.</div>
+                  <div style={{ fontSize: '12.6px', lineHeight: 1.55, color: '#000000' }}>
+                    <div style={{ marginBottom: '10px' }}>
+                      1) Name : <strong style={{ fontWeight: 700 }}>{data.nameEn || '-'}</strong>
+                    </div>
+                    <div style={{ marginBottom: '10px' }}>
+                      2) Father&apos;s Name : <strong style={{ fontWeight: 700 }}>{data.fatherName || '-'}</strong>
+                    </div>
+                    <div style={{ marginBottom: '10px' }}>
+                      3) Mother&apos;s Name : <strong style={{ fontWeight: 700 }}>{data.motherName || '-'}</strong>
+                    </div>
+                    <div style={{ marginBottom: '10px' }}>
+                      4.a) Current Address : <strong style={{ fontWeight: 700 }}>{data.presentAddress || '-'}</strong>
+                    </div>
+                    <div style={{ marginBottom: '10px' }}>
+                      4.b) Permanent Address : <strong style={{ fontWeight: 700 }}>{data.permanentAddress || '-'}</strong>
+                    </div>
+                    <div style={{ marginBottom: '10px' }}>
+                      5) Previous TIN : <strong style={{ fontWeight: 700 }}>{data.previousTIN || 'Not Applicable'}</strong>
+                    </div>
+                    <div>
+                      6) Status : <strong style={{ fontWeight: 700 }}>{data.status || 'Individual'}</strong>
                     </div>
                   </div>
                 </div>
 
-                {/* QR + Authority Block */}
+                {/* Date Line */}
+                <div style={{ fontSize: '12.5px', marginTop: '30px', marginBottom: '14px', color: '#000000' }}>
+                  Date : {data.date || '-'}
+                </div>
+
+                {/* 3-Column Bottom Section: Please Note (Left) | QR Code (Center) | Deputy Commissioner of Taxes (Right) */}
                 <div
                   style={{
                     display: 'flex',
-                    alignItems: 'flex-end',
+                    alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: '20px',
-                    marginTop: '12px'
+                    gap: '14px',
+                    marginTop: '6px'
                   }}
                 >
-                  <div style={{ width: '118px', minHeight: '118px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  {/* Left: Please Note */}
+                  <div style={{ width: '32%', fontSize: '9.2px', lineHeight: 1.42, color: '#000000' }}>
+                    <div
+                      style={{
+                        fontSize: '12.5px',
+                        fontWeight: 700,
+                        textDecoration: 'underline',
+                        marginBottom: '4px'
+                      }}
+                    >
+                      Please Note:
+                    </div>
+                    <div>1. A Taxpayer is liable to file the Return of Income under section 166 of the Income Tax Act, 2023.</div>
+                    <div style={{ marginTop: '2px' }}>2. Failure to file Return of Income under Section 166 is liable to-</div>
+                    <div style={{ paddingLeft: '8px' }}>
+                      <div>(a) Penalty under section 266; and</div>
+                      <div>(b) Prosecution under section 311 of the Income Tax Act, 2023.</div>
+                    </div>
+                  </div>
+
+                  {/* Center: Large Unbordered QR Code */}
+                  <div style={{ width: '34%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     {data.qr && !qrFailed ? (
                       <img
                         src={data.qr}
@@ -457,19 +459,17 @@ export const TinCertificatePreview: React.FC<TinCertificatePreviewProps> = ({
                         crossOrigin="anonymous"
                         onError={() => setQrFailed(true)}
                         style={{
-                          width: '112px',
-                          height: '112px',
+                          width: '182px',
+                          height: '182px',
                           objectFit: 'contain',
-                          border: '1px solid #cbd5e1',
-                          padding: '3px',
-                          backgroundColor: '#ffffff'
+                          display: 'block'
                         }}
                       />
                     ) : (
                       <div
                         style={{
-                          width: '110px',
-                          height: '110px',
+                          width: '170px',
+                          height: '170px',
                           border: '1px dashed #94a3b8',
                           display: 'flex',
                           alignItems: 'center',
@@ -484,32 +484,33 @@ export const TinCertificatePreview: React.FC<TinCertificatePreviewProps> = ({
                     )}
                   </div>
 
-                  <div style={{ fontSize: '12.5px', lineHeight: 1.5, textAlign: 'left', maxWidth: '300px', color: '#111827' }}>
-                    <div style={{ fontWeight: 700, fontSize: '13.2px', color: '#0f172a' }}>
+                  {/* Right: Deputy Commissioner of Taxes */}
+                  <div style={{ width: '34%', fontSize: '9.2px', lineHeight: 1.55, color: '#000000', paddingLeft: '6px' }}>
+                    <div style={{ fontWeight: 700, fontSize: '9.5px' }}>
                       Deputy Commissioner of Taxes
                     </div>
                     {data.taxCircle && <div>{data.taxCircle}</div>}
-                    {data.taxZone && <div>{formattedZone}</div>}
+                    {data.taxZone && <div>{formattedZoneFull}</div>}
                     {data.zoneAddress && <div>Address : {data.zoneAddress}</div>}
                     {data.zonePhone && <div>Phone : {data.zonePhone}</div>}
                   </div>
                 </div>
 
-                {/* Footer NB */}
+                {/* Bottom Underlined N.B. */}
                 <div
                   style={{
-                    marginTop: '22px',
-                    paddingTop: '10px',
-                    borderTop: '1px solid #cbd5e1',
+                    marginTop: '34px',
                     textAlign: 'center',
-                    fontSize: '11px',
-                    color: '#475569',
-                    fontStyle: 'italic'
+                    fontSize: '9.3px',
+                    color: '#000000',
+                    textDecoration: 'underline'
                   }}
                 >
                   N. B: This is a system generated certificate and requires no manual signature.
                 </div>
               </div>
+
+              <div style={{ height: '16px' }} />
             </div>
           </div>
         </div>
