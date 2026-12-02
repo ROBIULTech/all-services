@@ -914,8 +914,14 @@ export default function App() {
         }
       });
 
-      console.log("cleanUpdates to save:", cleanUpdates);
-      await updateDoc(productRef, cleanUpdates);
+      const existingProd = products.find(p => p.id === id);
+      const baseFields: any = existingProd
+        ? (() => {
+            const { icon: _baseIcon, ...rest } = existingProd;
+            return JSON.parse(JSON.stringify(rest));
+          })()
+        : { id };
+      await setDoc(productRef, { ...baseFields, ...cleanUpdates }, { merge: true });
       
       // Update local state instantly
       setProducts(prevProducts => {

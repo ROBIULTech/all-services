@@ -415,7 +415,8 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
           if (isLossRisk && globalSettings?.isAutoPauseOnLoss && prod?.isActive) {
             autoPausedNow = true;
             try {
-              await updateDoc(doc(db, 'products', String(serviceId)), { isActive: false });
+              const { icon: _ignoreIcon, ...restProd } = prod;
+              await setDoc(doc(db, 'products', String(serviceId)), { ...restProd, isActive: false }, { merge: true });
             } catch (pauseErr) {
               console.error('Failed to auto-pause service on loss:', pauseErr);
             }
@@ -1531,13 +1532,35 @@ Mobile-
     return { status: 'idle' };
   };
 
+  const HARDCODED_PREMIUM_IDS = new Set([101, 102, 103, 104, 105, 111, 112, 113, 114, 115, 116]);
+
+  const openServiceTarget = (product: Product) => {
+    if (!product.isActive) return;
+    if (product.id === 105) {
+      setSmartVoterModalOpen(true);
+    } else if (HARDCODED_PREMIUM_IDS.has(product.id)) {
+      setActiveTab('premium');
+      setTimeout(() => {
+        const el = document.getElementById(`premium-service-${product.id}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.classList.add('ring-4', 'ring-indigo-500/40');
+          setTimeout(() => el.classList.remove('ring-4', 'ring-indigo-500/40'), 1800);
+        }
+      }, 150);
+    } else {
+      setSelectedProduct(product);
+    }
+  };
+
   const filteredProducts = products
-    .filter(p => p.category !== 'PREMIUM')
     .filter(p => {
+      const q = searchQuery.toLowerCase();
       const matchesSearch = 
-        p.titleBn.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.titleEn.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        p.category.toLowerCase().includes(searchQuery.toLowerCase());
+        !q ||
+        p.titleBn.toLowerCase().includes(q) ||
+        p.titleEn.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q);
       
       const matchesCategory = selectedCategory === 'All' || p.category === selectedCategory;
       
@@ -1545,7 +1568,7 @@ Mobile-
     })
     .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0));
 
-  const categories = ['All', ...Array.from(new Set(products.filter(p => p.category !== 'PREMIUM').map(p => p.category)))];
+  const categories = ['All', ...Array.from(new Set(products.map(p => p.category).filter(Boolean)))];
 
   const rechargeProduct = {
     id: 999,
@@ -1817,7 +1840,13 @@ Mobile-
                 type="text" 
                 placeholder="Search services..." 
                 value={searchQuery || ''}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSearchQuery(val);
+                  if (val.trim() && activeTab !== 'services') {
+                    setActiveTab('services');
+                  }
+                }}
                 className="w-full bg-slate-100 border-none rounded-2xl pl-12 pr-4 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none transition-all text-slate-900 placeholder-slate-500"
               />
             </div>
@@ -2101,14 +2130,133 @@ Mobile-
                   );
                 })()}
               </div>
+
+              {/* Quick Services Section directly on User Dashboard */}
+              {(globalSettings?.isServiceManagementActive ?? true) && (
+                <div className="space-y-6 pt-2">
+                  {/* Instant / API Services */}
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
+                          <Zap className="w-5 h-5 text-amber-500" />
+                          ইনস্ট্যান্ট ও প্রিমিয়াম সার্ভিসসমূহ
+                        </h2>
+                        <p className="text-xs text-slate-500 font-medium">এক ক্লিকে সরাসরি সার্ভিস ফরম ওপেন করুন</p>
+                      </div>
+                      <button
+                        onClick={() => setActiveTab('premium')}
+                        className="text-xs font-bold px-3.5 py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer"
+                      >
+                        সব প্রিমিয়াম সার্ভিস দেখুন
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+                      {products
+                        .filter(p => p.category === 'PREMIUM' || HARDCODED_PREMIUM_IDS.has(p.id))
+                        .sort((a, b) => (a.displayOrder || a.id) - (b.displayOrder || b.id))
+                        .map((product) => {
+                          const Icon = getIcon(product);
+                          const displayPrice = calculatePrice(product.price, product);
+                          return (
+                            <button
+                              key={`dash-prem-${product.id}`}
+                              onClick={() => openServiceTarget(product)}
+                              disabled={!product.isActive}
+                              className={cn(
+                                "text-left bg-white rounded-2xl border border-slate-200 p-4 transition-all relative overflow-hidden group shadow-sm flex flex-col justify-between gap-3",
+                                product.isActive ? "hover:border-indigo-400 hover:shadow-md cursor-pointer" : "opacity-60 cursor-not-allowed"
+                              )}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center shadow-sm shrink-0", product.color || 'bg-indigo-600')}>
+                                  <Icon className="w-5 h-5 text-white" />
+                                </div>
+                                <span className="text-xs font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
+                                  ৳{displayPrice}
+                                </span>
+                              </div>
+                              <div>
+                                <p className="text-sm font-bold text-slate-900 group-hover:text-indigo-600 transition-colors leading-snug line-clamp-2">
+                                  {product.titleBn}
+                                </p>
+                                <p className="text-[11px] text-slate-400 font-medium truncate mt-0.5">{product.titleEn}</p>
+                              </div>
+                              {!product.isActive && (
+                                <span className="text-[10px] font-bold text-red-600 bg-red-50 px-2 py-0.5 rounded w-fit">কাজ বন্ধ আছে</span>
+                              )}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+
+                  {/* All Available Services */}
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
+                          <LayoutGrid className="w-5 h-5 text-indigo-600" />
+                          সকল সার্ভিসসমূহ ({products.length})
+                        </h2>
+                        <p className="text-xs text-slate-500 font-medium">অর্ডার করতে যেকোনো সার্ভিসে ক্লিক করুন</p>
+                      </div>
+                      <button
+                        onClick={() => {
+                          setSelectedCategory('All');
+                          setActiveTab('services');
+                        }}
+                        className="text-xs font-bold px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors cursor-pointer"
+                      >
+                        সব সার্ভিস ({products.length})
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                      {products
+                        .filter(p => p.category !== 'PREMIUM')
+                        .sort((a, b) => (a.displayOrder || 0) - (b.displayOrder || 0))
+                        .map((product) => {
+                          const Icon = getIcon(product);
+                          const displayPrice = calculatePrice(product.price, product);
+                          return (
+                            <div
+                              key={`dash-reg-${product.id}`}
+                              onClick={() => openServiceTarget(product)}
+                              className={cn(
+                                "bg-white rounded-2xl border border-slate-200 p-4 flex items-center gap-3.5 transition-all relative overflow-hidden shadow-sm",
+                                product.isActive ? "hover:border-indigo-400 hover:shadow-md cursor-pointer group" : "opacity-65 cursor-not-allowed"
+                              )}
+                            >
+                              <div className={cn("w-11 h-11 rounded-xl flex items-center justify-center shrink-0 shadow-sm", product.color || 'bg-indigo-600')}>
+                                <Icon className="w-5 h-5 text-white" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <h3 className="text-sm font-bold text-slate-900 group-hover:text-indigo-600 transition-colors truncate">{product.titleBn}</h3>
+                                <p className="text-[11px] text-slate-400 truncate">{product.category} • {product.titleEn}</p>
+                              </div>
+                              <div className="text-right shrink-0">
+                                <span className="text-xs font-black text-indigo-700 bg-indigo-50 border border-indigo-100 px-2.5 py-1 rounded-lg">
+                                  ৳{displayPrice}
+                                </span>
+                                {!product.isActive && (
+                                  <p className="text-[10px] font-bold text-red-500 mt-1">বন্ধ</p>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
 
           )}
 
           {activeTab === 'services' && (
-            <div className="space-y-8">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h1 className="text-3xl font-black tracking-tight text-slate-900 flex items-center gap-3">
                     <LayoutGrid className="w-8 h-8 text-indigo-600" />
@@ -2116,6 +2264,27 @@ Mobile-
                   </h1>
                   <p className="text-slate-500 mt-1 font-medium">Select a service to place an order</p>
                 </div>
+                <span className="text-xs font-bold px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 w-fit">
+                  মোট {filteredProducts.length}টি সার্ভিস
+                </span>
+              </div>
+
+              {/* Category Filter Chips (works on mobile and desktop) */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                {categories.map((cat) => (
+                  <button
+                    key={`svc-cat-${cat}`}
+                    onClick={() => setSelectedCategory(cat)}
+                    className={cn(
+                      "px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer border",
+                      selectedCategory === cat
+                        ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                        : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                    )}
+                  >
+                    {cat}
+                  </button>
+                ))}
               </div>
 
               {!(globalSettings?.isServiceManagementActive ?? true) ? (
@@ -2141,16 +2310,7 @@ Mobile-
                         "bg-white rounded-3xl border border-slate-200 p-6 space-y-4 transition-all group relative overflow-hidden shadow-sm",
                         product.isActive ? "hover:border-indigo-500/50 cursor-pointer" : "opacity-75 cursor-not-allowed"
                           )}
-                      onClick={() => {
-                        if (!product.isActive) return;
-                        if (product.id === 105) {
-                          setSmartVoterModalOpen(true);
-                        } else if (product.category === 'PREMIUM') {
-                          setActiveTab('premium');
-                        } else {
-                          setSelectedProduct(product);
-                        }
-                      }}
+                      onClick={() => openServiceTarget(product)}
                     >
                       {!product.isActive && (
                         <div className="absolute inset-0 bg-white/80 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-4 text-center rounded-3xl">
@@ -2160,11 +2320,16 @@ Mobile-
                           <p className="text-xs text-slate-900 font-medium">কাজ বন্ধ আছে</p>
                         </div>
             )}
-                      <div className={cn("w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg", product.color || 'bg-indigo-600')}>
-                        {(() => {
-                          const Icon = getIcon(product);
-                          return <Icon className="w-7 h-7 text-white" />;
-                        })()}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className={cn("w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg", product.color || 'bg-indigo-600')}>
+                          {(() => {
+                            const Icon = getIcon(product);
+                            return <Icon className="w-7 h-7 text-white" />;
+                          })()}
+                        </div>
+                        <span className="text-sm font-black px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          ৳{calculatePrice(product.price, product)}
+                        </span>
                       </div>
                       <div className="flex-1">
                         <div className="flex items-center justify-between mb-1">
@@ -2181,7 +2346,10 @@ Mobile-
                           <p className="text-xs text-slate-500 mt-3 line-clamp-2 leading-relaxed">{product.shortDescription}</p>
             )}
                       </div>
-                      <div className="flex items-center justify-end pt-4 border-t border-slate-100">
+                      <div className="flex items-center justify-between pt-4 border-t border-slate-100">
+                        <span className="text-xs font-bold text-slate-500">
+                          {HARDCODED_PREMIUM_IDS.has(product.id) ? 'ইন্সট্যান্ট / প্রিমিয়াম' : 'অর্ডার করুন'}
+                        </span>
                         <div className={cn("w-10 h-10 rounded-xl flex items-center justify-center transition-all", product.isActive ? "bg-slate-50 group-hover:bg-indigo-600 shadow-lg group-hover:shadow-indigo-500/20" : "bg-slate-50")}>
                           <ChevronRight className={cn("w-5 h-5", product.isActive ? "text-slate-400 group-hover:text-white" : "text-slate-300")} />
                         </div>
@@ -2753,7 +2921,7 @@ Mobile-
                   )}
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                   {/* Auto Sign Copy Card */}
-                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative">
+                  <div id="premium-service-101" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative transition-all">
                     {globalSettings?.isAutoSignMaintenance && (
                       <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-[2px] z-20 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-red-500/20 rounded-full flex items-center justify-center mb-3">
@@ -2925,7 +3093,7 @@ Mobile-
                     </div>
                   </div>
 
-                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative">
+                  <div id="premium-service-102" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative transition-all">
                     {globalSettings?.isInfoVerifyMaintenance && (
                       <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-[2px] z-20 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-red-500/20 rounded-full flex items-center justify-center mb-3">
@@ -3218,7 +3386,7 @@ Mobile-
                   </div>
 
                   {/* Photo Extraction Card */}
-                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative">
+                  <div id="premium-service-103" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative transition-all">
                     {globalSettings?.isServerCopyMaintenance && (
                       <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-[2px] z-20 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-red-500/20 rounded-full flex items-center justify-center mb-3">
@@ -3474,7 +3642,7 @@ Mobile-
                   </div>
 
                   {/* Auto NID Card */}
-                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative">
+                  <div id="premium-service-104" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative transition-all">
                     {globalSettings?.isAutoNidMaintenance && (
                       <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-[2px] z-20 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-red-500/20 rounded-full flex items-center justify-center mb-3">
@@ -3735,7 +3903,7 @@ Mobile-
                   </div>
 
                   {/* Smart Voter Search Card */}
-                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative">
+                  <div id="premium-service-105" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative transition-all">
                     {!(products.find(p => p.id === 105)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
@@ -3837,7 +4005,7 @@ Mobile-
                   </div>
 
                   {/* Voter List Download Card */}
-                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative">
+                  <div id="premium-service-111" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative transition-all">
                     {!(products.find(p => p.id === 111)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
@@ -4022,7 +4190,7 @@ Mobile-
                   </div>
 
                   {/* TIN Certificate API Card */}
-                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative">
+                  <div id="premium-service-112" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative transition-all">
                     {!(products.find(p => p.id === 112)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
@@ -4229,7 +4397,7 @@ Mobile-
                   </div>
 
                   {/* NID User Pass Set Card */}
-                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative lg:col-span-2">
+                  <div id="premium-service-113" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative lg:col-span-2 transition-all">
                     {!(products.find(p => p.id === 113)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
@@ -4457,7 +4625,7 @@ Mobile-
                   </div>
 
                   {/* Server Copy Official (NID Verify) Card */}
-                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative lg:col-span-2">
+                  <div id="premium-service-114" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative lg:col-span-2 transition-all">
                     {globalSettings?.isNidVerifyMaintenance && (
                       <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-[2px] z-20 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-red-500/20 rounded-full flex items-center justify-center mb-3">
@@ -4715,7 +4883,7 @@ Mobile-
                   </div>
 
                   {/* NID to TIN Checker Card */}
-                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative lg:col-span-2">
+                  <div id="premium-service-115" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative lg:col-span-2 transition-all">
                     {globalSettings?.isNidToTinMaintenance && (
                       <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-[2px] z-20 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-red-500/20 rounded-full flex items-center justify-center mb-3">
@@ -5007,7 +5175,7 @@ Mobile-
                   </div>
 
                   {/* Nagad PIN Reset Card */}
-                  <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative lg:col-span-2">
+                  <div id="premium-service-116" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative lg:col-span-2 transition-all">
                     {globalSettings?.isNagadPinResetMaintenance && (
                       <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-[2px] z-20 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-red-500/20 rounded-full flex items-center justify-center mb-3">
@@ -5240,6 +5408,50 @@ Mobile-
                       })()}
                     </div>
                   </div>
+                  {/* Dynamic Admin-Added Premium Services */}
+                  {products
+                    .filter(p => (p.category === 'PREMIUM' || p.category === 'Premium') && !HARDCODED_PREMIUM_IDS.has(p.id))
+                    .map((product) => {
+                      const Icon = getIcon(product);
+                      return (
+                        <div key={`dyn-prem-${product.id}`} id={`premium-service-${product.id}`} className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative transition-all">
+                          {!product.isActive && (
+                            <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
+                              <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
+                                <AlertTriangle className="w-6 h-6 text-amber-500" />
+                              </div>
+                              <h4 className="text-white font-bold text-lg">কাজ বন্ধ আছে</h4>
+                              <p className="text-slate-300 text-xs mt-1">এই সার্ভিসটি সাময়িকভাবে বন্ধ রাখা হয়েছে।</p>
+                            </div>
+                          )}
+                          <div className="p-6 border-b border-slate-200 flex items-center justify-between gap-2">
+                            <div>
+                              <h3 className="text-xl font-bold text-indigo-600 flex items-center gap-2">
+                                <Icon className="w-6 h-6" />
+                                {product.titleBn}
+                              </h3>
+                              <p className="text-sm text-slate-500 mt-1">{product.titleEn}</p>
+                            </div>
+                            <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
+                              ৳{calculatePrice(product.price, product)}
+                            </span>
+                          </div>
+                          <div className="p-6 space-y-4">
+                            {product.shortDescription && (
+                              <p className="text-sm text-slate-600">{product.shortDescription}</p>
+                            )}
+                            <button
+                              onClick={() => product.isActive && setSelectedProduct(product)}
+                              disabled={!product.isActive}
+                              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                            >
+                              <ShoppingCart className="w-5 h-5" />
+                              অর্ডার করুন (৳{calculatePrice(product.price, product)})
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                 </div>
               </div>
               )}
