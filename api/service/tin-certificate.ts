@@ -184,6 +184,17 @@ export default async function handler(req: IncomingMessage & { method?: string; 
       payload?.pdf_url ||
       payload?.download_url ||
       payload?.downloadUrl ||
+      payload?.downloadLink ||
+      payload?.download ||
+      payload?.certificate_url ||
+      payload?.certificate ||
+      payload?.tin_pdf ||
+      payload?.documentUrl ||
+      payload?.document_url ||
+      payload?.document ||
+      payload?.pdf_base64 ||
+      payload?.pdfBase64 ||
+      payload?.base64 ||
       payload?.url ||
       payload?.pdf ||
       payload?.link ||
@@ -192,6 +203,11 @@ export default async function handler(req: IncomingMessage & { method?: string; 
       parsedJson?.pdfUrl ||
       parsedJson?.pdf_url ||
       parsedJson?.download_url ||
+      parsedJson?.downloadUrl ||
+      parsedJson?.certificate_url ||
+      parsedJson?.certificate ||
+      parsedJson?.pdf_base64 ||
+      parsedJson?.base64 ||
       parsedJson?.url ||
       parsedJson?.pdf ||
       null;
@@ -200,8 +216,12 @@ export default async function handler(req: IncomingMessage & { method?: string; 
       const trimmed = candidate.trim();
       if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("/")) {
         resolvedPdfUrl = trimmed;
-      } else if (trimmed.startsWith("data:application/pdf;base64,") || trimmed.startsWith("JVBERi0")) {
-        const base64Data = trimmed.replace(/^data:application\/pdf;base64,/, "");
+      } else if (
+        trimmed.startsWith("data:application/pdf;base64,") ||
+        trimmed.startsWith("data:application/octet-stream;base64,") ||
+        trimmed.startsWith("JVBERi0")
+      ) {
+        const base64Data = trimmed.replace(/^data:application\/[^;]+;base64,/, "").replace(/\s+/g, "");
         resolvedPdfUrl = `data:application/pdf;base64,${base64Data}`;
       }
     }

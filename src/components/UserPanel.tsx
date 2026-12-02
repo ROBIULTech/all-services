@@ -126,6 +126,7 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
   const [successLink, setSuccessLink] = useState<string | null>(null);
+  const [lastCompletedOrder, setLastCompletedOrder] = useState<Order | null>(null);
   const [showRechargeModal, setShowRechargeModal] = useState(false);
   const [rechargeStep, setRechargeStep] = useState<1 | 2 | 3>(1);
   const [rechargeMethod, setRechargeMethod] = useState<{id: string, name: string, color: string, logo: string, number?: string} | null>(null);
@@ -512,14 +513,14 @@ Mobile-
 
   const currentPrice = Object.keys(selectedProduct || {}).length ? calculatePrice(selectedOptions.length > 0 ? selectedOptions.reduce((sum, opt) => sum + opt.price, 0) : (selectedProduct?.price || 0), selectedProduct || undefined) * quantity : 0;
   const premiumProductIds = products.filter(p => p.category === 'PREMIUM').map(p => p.id);
-  const isPremium = (order: Order) => premiumProductIds.includes(order.serviceId);
+  const isPremium = (order: Order) => premiumProductIds.includes(order.serviceId) || [101, 102, 103, 104, 105, 111, 112, 113].includes(order.serviceId);
 
   useEffect(() => {
     if (!userProfile?.uid) return;
     
     const fetchOrdersData = async () => {
       // Only fetch orders if we are on a tab that displays them
-      const orderTabs = ['dashboard', 'history', 'rejected', 'completed-orders', 'premium-orders'];
+      const orderTabs = ['dashboard', 'history', 'rejected', 'completed-orders', 'premium-orders', 'premium'];
       if (!orderTabs.includes(activeTab)) {
         return;
       }
@@ -626,6 +627,11 @@ Mobile-
       }
 
       const docRef = await addDoc(collection(db, 'orders'), newOrder);
+      const localOrder: Order = {
+        ...newOrder,
+        id: docRef.id,
+        createdAt: { toDate: () => new Date() }
+      } as Order;
       
       // API Reselling Forwarding
       if (globalSettings?.isApiResellingActive && globalSettings?.providerApiUrl && globalSettings?.providerApiKey) {
@@ -655,6 +661,22 @@ Mobile-
       // Optimistic update
       if (setUserProfile) {
         setUserProfile(prev => prev ? { ...prev, balance: Number(prev.balance) - Number(price) } : prev);
+      }
+
+      setDismissedCompletedServices(prev => prev.filter(id => id !== productId));
+      setOrders(prev => {
+        const next = [localOrder, ...prev.filter(o => o.id !== docRef.id)];
+        try {
+          if (userProfile?.uid) {
+            localStorage.setItem(`cached_user_orders_${userProfile.uid}`, JSON.stringify(next));
+          }
+        } catch (_) {}
+        return next;
+      });
+      if (isInstantCompleted) {
+        setLastCompletedOrder(localOrder);
+      } else {
+        setLastCompletedOrder(null);
       }
       
       setShowSuccess(true);
@@ -3629,33 +3651,28 @@ Mobile-
                                   <h4 className="text-lg font-bold text-slate-900 uppercase">সম্পন্ন হয়েছে!</h4>
                                   <p className="text-xs text-slate-500 font-medium">আপনার TIN সার্টিফিকেট ফাইলটি ডাউনলোডের জন্য প্রস্তুত।</p>
                                 </div>
-                                {order.resultFile && (
-                                  <button 
-                                    onClick={() => handleSecureDownload(order, 'resultFile')}
-                                    disabled={downloadingOrderId === order.id}
-                                    className="w-full flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-orange-500/20 disabled:opacity-50 cursor-pointer"
-                                  >
-                                    {downloadingOrderId === order.id ? (
-                                      <Loader2 className="w-5 h-5 animate-spin" />
-                                    ) : (
-                                      <Download className="w-5 h-5" />
-                                    )}
-                                    ফাইল ডাউনলোড করুন
-                                  </button>
-                                )}
-                                {order.successLink && (
-                                  <button 
-                                    onClick={() => handleSecureDownload(order, 'successLink')}
-                                    disabled={downloadingOrderId === order.id}
-                                    className="w-full flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-orange-500/20 disabled:opacity-50 cursor-pointer"
-                                  >
-                                    {downloadingOrderId === order.id ? (
-                                      <Loader2 className="w-5 h-5 animate-spin" />
-                                    ) : (
-                                      <Download className="w-5 h-5" />
-                                    )}
-                                    ডাউনলোড করুন
-                                  </button>
+                                {(order.resultFile || order.successLink) && (
+                                  <div className="w-full space-y-2">
+                                    <button 
+                                      onClick={() => handleSecureDownload(order, 'view')}
+                                      className="w-full flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white font-bold py-2.5 px-4 rounded-xl transition-all cursor-pointer"
+                                    >
+                                      <Eye className="w-4 h-4" />
+                                      সার্টিফিকেট দেখুন
+                                    </button>
+                                    <button 
+                                      onClick={() => handleSecureDownload(order, order.resultFile ? 'resultFile' : 'successLink')}
+                                      disabled={downloadingOrderId === order.id}
+                                      className="w-full flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg shadow-orange-500/20 disabled:opacity-50 cursor-pointer"
+                                    >
+                                      {downloadingOrderId === order.id ? (
+                                        <Loader2 className="w-5 h-5 animate-spin" />
+                                      ) : (
+                                        <Download className="w-5 h-5" />
+                                      )}
+                                      ফাইল ডাউনলোড করুন
+                                    </button>
+                                  </div>
                                 )}
                                 <button 
                                   onClick={() => setDismissedCompletedServices(prev => [...prev, 112])}
@@ -3723,14 +3740,17 @@ Mobile-
                                       if (pdfUrl) {
                                         setSuccessLink(pdfUrl);
                                       }
-                                      const orderText = `TIN Number: ${cleanTin}\n\nAPI Result:\n${JSON.stringify(result.data, null, 2)}`;
+                                      const safeSummaryData = { ...result.data };
+                                      if (typeof safeSummaryData.pdfUrl === 'string' && safeSummaryData.pdfUrl.startsWith('data:')) {
+                                        safeSummaryData.pdfUrl = '[PDF Attached]';
+                                      }
+                                      const orderText = `TIN Number: ${cleanTin}\n\nAPI Result:\n${JSON.stringify(safeSummaryData, null, 2)}`;
                                       await handlePlacePremiumOrder(
                                         112,
                                         orderText,
                                         pdfUrl ? { resultFile: pdfUrl, status: 'completed' } : { status: 'completed' }
                                       );
                                       setTinCertInput('');
-                                      alert('TIN সার্টিফিকেট সফলভাবে সংগ্রহ করা হয়েছে!');
                                     } else {
                                       alert(`API Error: ${result.error || 'Unknown error'}`);
                                     }
@@ -4938,14 +4958,41 @@ Mobile-
                 <CheckCircle className="w-10 h-10 text-emerald-600" />
               </div>
               <h2 className="text-2xl font-black text-slate-900 mb-2">Order Success!</h2>
-              <p className="text-slate-500 mb-8">আপনার অর্ডারটি সফলভাবে গ্রহণ করা হয়েছে।</p>
+              <p className="text-slate-500 mb-6">আপনার অর্ডারটি সফলভাবে গ্রহণ করা হয়েছে।</p>
               
-              {/* Removed success link display */}
+              {lastCompletedOrder && (lastCompletedOrder.resultFile || lastCompletedOrder.successLink) && (
+                <div className="space-y-2.5 mb-5">
+                  <button
+                    onClick={() => {
+                      const target = lastCompletedOrder;
+                      setShowSuccess(false);
+                      handleSecureDownload(target, 'view');
+                    }}
+                    className="w-full py-3 bg-indigo-600 text-white rounded-2xl font-bold hover:bg-indigo-700 transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Eye className="w-5 h-5" />
+                    সার্টিফিকেট / ফাইল দেখুন
+                  </button>
+                  <button
+                    onClick={() => handleSecureDownload(lastCompletedOrder, lastCompletedOrder.resultFile ? 'resultFile' : 'successLink')}
+                    disabled={downloadingOrderId === lastCompletedOrder.id}
+                    className="w-full py-3 bg-orange-600 text-white rounded-2xl font-bold hover:bg-orange-700 transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+                  >
+                    {downloadingOrderId === lastCompletedOrder.id ? (
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                    ) : (
+                      <Download className="w-5 h-5" />
+                    )}
+                    ফাইল ডাউনলোড করুন
+                  </button>
+                </div>
+              )}
               
               <button 
                 onClick={() => {
                   setShowSuccess(false);
                   setSuccessLink(null);
+                  setLastCompletedOrder(null);
                   setSelectedProduct(null);
                   setOrderData('');
                   setOrderFiles([]);
