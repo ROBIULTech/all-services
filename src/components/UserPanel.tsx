@@ -1223,6 +1223,22 @@ Mobile-
             {isSidebarOpen && <span>Services</span>}
           </button>
           <button 
+            onClick={() => setActiveTab('premium')}
+            className={cn(
+              "w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-all font-medium",
+              activeTab === 'premium' ? "bg-yellow-50 text-yellow-700 shadow-sm" : "text-yellow-600 hover:bg-yellow-50/50"
+            )}
+            title={!isSidebarOpen ? "Premium Services" : ""}
+          >
+            <Crown className={cn("w-5 h-5 flex-shrink-0", !userProfile.isPremium && "text-slate-400")} />
+            {isSidebarOpen && (
+              <div className="flex flex-col items-start leading-none gap-1">
+                <span>Premium Services</span>
+                {!userProfile.isPremium && <span className="text-[8px] font-black uppercase tracking-tighter text-slate-400 bg-slate-100 px-1 rounded">Locked</span>}
+              </div>
+            )}
+          </button>
+          <button 
             onClick={() => setActiveTab('history')}
             className={cn(
               "w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-all font-medium",
@@ -1274,22 +1290,6 @@ Mobile-
           >
             <Wallet className="w-5 h-5 flex-shrink-0" />
             {isSidebarOpen && <span>Recharge Balance</span>}
-          </button>
-          <button 
-            onClick={() => setActiveTab('premium')}
-            className={cn(
-              "w-full flex items-center gap-3 px-3 py-2 rounded-lg transition-all font-medium",
-              activeTab === 'premium' ? "bg-yellow-50 text-yellow-700 shadow-sm" : "text-yellow-600 hover:bg-yellow-50/50"
-            )}
-            title={!isSidebarOpen ? "Premium Services" : ""}
-          >
-            <Crown className={cn("w-5 h-5 flex-shrink-0", !userProfile.isPremium && "text-slate-400")} />
-            {isSidebarOpen && (
-              <div className="flex flex-col items-start leading-none gap-1">
-                <span>Premium Services</span>
-                {!userProfile.isPremium && <span className="text-[8px] font-black uppercase tracking-tighter text-slate-400 bg-slate-100 px-1 rounded">Locked</span>}
-              </div>
-            )}
           </button>
           
           <button 
