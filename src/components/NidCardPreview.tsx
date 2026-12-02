@@ -219,7 +219,7 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
   const sigSrc = resolveProxyImage(data.signature, data.signatureDataUrl);
   const rawAddress = (data.nidAddressLine || '').trim();
   const cleanAddress = rawAddress.replace(/^(ঠিকানা|ঠিকানা\s*:)\s*/, '').trim();
-  const addressFontSize = cleanAddress.length > 140 ? '7.2px' : cleanAddress.length > 105 ? '7.7px' : '8.2px';
+  const addressFontSize = cleanAddress.length > 140 ? '7.8px' : cleanAddress.length > 105 ? '8.5px' : '9.2px';
 
   useEffect(() => {
     setPhotoFailed(false);
@@ -351,12 +351,12 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
               <img
                 src="/nid-assets/govt-seal.png"
                 alt="Bangladesh Government Seal"
-                style={{ width: '37px', height: '37px', objectFit: 'contain', display: 'block', flexShrink: 0 }}
+                style={{ width: '38px', height: '38px', objectFit: 'contain', display: 'block', flexShrink: 0 }}
               />
               <div style={{ flex: 1, textAlign: 'center', lineHeight: 1.15 }}>
                 <div
                   style={{
-                    fontSize: '14.5px',
+                    fontSize: '15.5px',
                     fontWeight: 400,
                     color: '#000000',
                     fontFamily: "'Kalpurush', 'SolaimanLipi', 'Nikosh', sans-serif"
@@ -366,7 +366,7 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                 </div>
                 <div
                   style={{
-                    fontSize: '9.2px',
+                    fontSize: '9.8px',
                     fontWeight: 400,
                     color: '#007700',
                     fontFamily: 'Arial, Helvetica, sans-serif',
@@ -375,8 +375,8 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                 >
                   Government of the People&apos;s Republic of Bangladesh
                 </div>
-                <div style={{ fontSize: '9.4px', fontWeight: 400, marginTop: '1px' }}>
-                  <span style={{ color: '#ff0000', fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '9px' }}>
+                <div style={{ fontSize: '10.3px', fontWeight: 400, marginTop: '1px' }}>
+                  <span style={{ color: '#ff0000', fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '9.8px' }}>
                     National ID Card
                   </span>
                   <span style={{ color: '#000000', fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif" }}>
@@ -395,20 +395,20 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                 backgroundColor: '#ffffff'
               }}
             >
-              {/* Official Shapla Watermark Image - Perfectly Centered Behind Text */}
+              {/* Official Shapla Watermark Image - Richer Golden Shade Centered Behind Text */}
               <img
                 src="/nid-assets/shapla-watermark.png"
                 alt=""
                 style={{
                   position: 'absolute',
-                  left: '104px',
-                  top: '14px',
-                  width: '114px',
-                  height: '114px',
+                  left: '110px',
+                  top: '12px',
+                  width: '122px',
+                  height: '122px',
                   objectFit: 'contain',
                   pointerEvents: 'none',
                   zIndex: 0,
-                  opacity: 0.38
+                  opacity: 1
                 }}
               />
 
@@ -417,9 +417,9 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                 style={{
                   position: 'absolute',
                   left: '7px',
-                  top: '8px',
-                  width: '69px',
-                  height: '84px',
+                  top: '7px',
+                  width: '71px',
+                  height: '86px',
                   backgroundColor: 'transparent',
                   overflow: 'hidden',
                   display: 'flex',
@@ -445,10 +445,10 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
               <div
                 style={{
                   position: 'absolute',
-                  left: '12px',
-                  top: '95px',
-                  width: '56px',
-                  height: '26px',
+                  left: '9px',
+                  top: '96px',
+                  width: '64px',
+                  height: '28px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -473,23 +473,23 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
               <div
                 style={{
                   position: 'absolute',
-                  left: '84px',
-                  top: '8px',
+                  left: '86px',
+                  top: '7px',
                   right: '6px',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '4px',
-                  lineHeight: 1.25,
+                  gap: '5px',
+                  lineHeight: 1.24,
                   zIndex: 1
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'baseline' }}>
                   <span
                     style={{
-                      width: '42px',
+                      width: '44px',
                       flexShrink: 0,
                       color: '#000000',
-                      fontSize: '11px',
+                      fontSize: '12px',
                       fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif"
                     }}
                   >
@@ -498,7 +498,7 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                   <span
                     style={{
                       fontWeight: 700,
-                      fontSize: '13px',
+                      fontSize: '14.5px',
                       color: '#000000',
                       fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif"
                     }}
@@ -509,10 +509,10 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                 <div style={{ display: 'flex', alignItems: 'baseline' }}>
                   <span
                     style={{
-                      width: '42px',
+                      width: '44px',
                       flexShrink: 0,
                       color: '#000000',
-                      fontSize: '9.5px',
+                      fontSize: '10.5px',
                       fontFamily: 'Arial, Helvetica, sans-serif'
                     }}
                   >
@@ -521,7 +521,7 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                   <span
                     style={{
                       fontWeight: 400,
-                      fontSize: '11px',
+                      fontSize: '12.5px',
                       color: '#000000',
                       fontFamily: 'Arial, Helvetica, sans-serif'
                     }}
@@ -532,10 +532,10 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                 <div style={{ display: 'flex', alignItems: 'baseline' }}>
                   <span
                     style={{
-                      width: '42px',
+                      width: '44px',
                       flexShrink: 0,
                       color: '#000000',
-                      fontSize: '10.5px',
+                      fontSize: '11.8px',
                       fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif"
                     }}
                   >
@@ -544,7 +544,7 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                   <span
                     style={{
                       color: '#000000',
-                      fontSize: '10.5px',
+                      fontSize: '11.8px',
                       fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif"
                     }}
                   >
@@ -554,10 +554,10 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                 <div style={{ display: 'flex', alignItems: 'baseline' }}>
                   <span
                     style={{
-                      width: '42px',
+                      width: '44px',
                       flexShrink: 0,
                       color: '#000000',
-                      fontSize: '10.5px',
+                      fontSize: '11.8px',
                       fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif"
                     }}
                   >
@@ -566,22 +566,22 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                   <span
                     style={{
                       color: '#000000',
-                      fontSize: '10.5px',
+                      fontSize: '11.8px',
                       fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif"
                     }}
                   >
                     {data.mother || '-'}
                   </span>
                 </div>
-                <div style={{ display: 'flex', gap: '4px', alignItems: 'baseline', marginTop: '1px' }}>
-                  <span style={{ color: '#000000', fontSize: '9.5px', fontFamily: 'Arial, Helvetica, sans-serif' }}>
+                <div style={{ display: 'flex', gap: '5px', alignItems: 'baseline', marginTop: '1px' }}>
+                  <span style={{ color: '#000000', fontSize: '10.5px', fontFamily: 'Arial, Helvetica, sans-serif' }}>
                     Date of Birth:
                   </span>
                   <span
                     style={{
                       fontWeight: 400,
                       color: '#ff0000',
-                      fontSize: '9.8px',
+                      fontSize: '10.8px',
                       fontFamily: 'Arial, Helvetica, sans-serif'
                     }}
                   >
@@ -591,10 +591,10 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                 <div style={{ display: 'flex', alignItems: 'baseline' }}>
                   <span
                     style={{
-                      width: '42px',
+                      width: '44px',
                       flexShrink: 0,
                       color: '#000000',
-                      fontSize: '9.5px',
+                      fontSize: '10.5px',
                       fontFamily: 'Arial, Helvetica, sans-serif'
                     }}
                   >
@@ -604,7 +604,7 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                     style={{
                       fontWeight: 700,
                       color: '#ff0000',
-                      fontSize: '10.8px',
+                      fontSize: '12px',
                       fontFamily: 'Arial, Helvetica, sans-serif',
                       letterSpacing: '0.2px'
                     }}
@@ -630,14 +630,14 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
               overflow: 'hidden'
             }}
           >
-            {/* Top Government Property Notice (34px height) */}
+            {/* Top Government Property Notice (36px height) */}
             <div
               style={{
-                height: '34px',
+                height: '36px',
                 boxSizing: 'border-box',
                 padding: '3px 8px',
                 borderBottom: '1.4px solid #000000',
-                fontSize: '8.6px',
+                fontSize: '9.3px',
                 lineHeight: 1.3,
                 color: '#000000',
                 display: 'flex',
@@ -648,10 +648,10 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
               এই কার্ডটি গণপ্রজাতন্ত্রী বাংলাদেশ সরকারের সম্পত্তি। কার্ডটি ব্যবহারকারী ব্যতীত অন্য কোথাও পাওয়া গেলে নিকটস্থ পোস্ট অফিসে জমা দেবার জন্য অনুরোধ করা হলো।
             </div>
 
-            {/* Middle Section: Address + Blood Group / Birth Place / Print Badge (78px height) */}
+            {/* Middle Section: Address + Blood Group / Birth Place / Print Badge (76px height) */}
             <div
               style={{
-                minHeight: '78px',
+                minHeight: '76px',
                 boxSizing: 'border-box',
                 borderBottom: '1.4px solid #000000',
                 padding: '4px 0 0 8px',
@@ -664,9 +664,9 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
             >
               <div
                 style={{
-                  padding: '1px 8px 4px 0',
+                  padding: '1px 8px 3px 0',
                   fontSize: addressFontSize,
-                  lineHeight: 1.45,
+                  lineHeight: 1.42,
                   color: '#000000',
                   overflow: 'visible',
                   overflowWrap: 'break-word',
@@ -685,16 +685,16 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                   paddingRight: '0px',
                   marginBottom: '0px',
                   gap: '6px',
-                  fontSize: '8.4px',
+                  fontSize: '9.1px',
                   lineHeight: 1.35,
                   color: '#000000',
                   fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif"
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'nowrap', paddingBottom: '6px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'nowrap', paddingBottom: '5px' }}>
                   <span>
                     রক্তের গ্রুপ/
-                    <span style={{ fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '7.8px' }}>Blood Group:</span>{' '}
+                    <span style={{ fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '8.4px' }}>Blood Group:</span>{' '}
                     <strong style={{ color: '#dc2626' }}>{data.bloodGroup || ''}</strong>
                   </span>
                   <span>
@@ -705,7 +705,7 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                   src="/nid-assets/nid-mudron-badge.png"
                   alt="মুদ্রণ: ০১"
                   style={{
-                    height: '13px',
+                    height: '14px',
                     width: 'auto',
                     display: 'block',
                     flexShrink: 0,
@@ -741,17 +741,17 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                     src="/nid-assets/ec-signature.png"
                     alt="Authority Signature"
                     style={{
-                      width: '36px',
+                      width: '38px',
                       height: '22px',
                       objectFit: 'contain',
                       display: 'block',
-                      marginLeft: '34px',
+                      marginLeft: '36px',
                       marginBottom: '1px'
                     }}
                   />
                   <div
                     style={{
-                      fontSize: '9.8px',
+                      fontSize: '10.5px',
                       fontWeight: 400,
                       lineHeight: 1.25,
                       fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif"
@@ -762,7 +762,7 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                 </div>
                 <div
                   style={{
-                    fontSize: '9px',
+                    fontSize: '9.8px',
                     lineHeight: 1.25,
                     paddingBottom: '1px',
                     fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif"
@@ -785,7 +785,7 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                   ref={barcodeCanvasRef}
                   style={{
                     width: '100%',
-                    height: '31px',
+                    height: '33px',
                     display: 'block'
                   }}
                 />
