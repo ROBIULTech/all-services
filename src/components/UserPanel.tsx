@@ -2316,7 +2316,7 @@ Mobile-
                     Please check back later.
                   </div>
                 </div>
-              ) : !userProfile.isPremium ? (
+              ) : !userProfile.isPremium && !globalSettings?.isPremiumFreeForEveryone ? (
                 <div className="bg-[#1e293b] rounded-3xl border border-slate-700 p-8 text-center max-w-2xl mx-auto mt-12">
                   <div className="w-20 h-20 bg-yellow-500/10 rounded-full flex items-center justify-center mx-auto mb-6">
                     <Lock className="w-10 h-10 text-yellow-500" />
@@ -2342,7 +2342,13 @@ Mobile-
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                <div className="space-y-6">
+                  {globalSettings?.isPremiumFreeForEveryone && (
+                    <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-2xl p-4 text-emerald-400 font-semibold text-center text-sm shadow-sm">
+                      🎉 বর্তমানে সকল ইউজারদের জন্য প্রিমিয়াম সার্ভিসসমূহ সম্পূর্ণ ফ্রি (Free) রাখা হয়েছে!
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                   {/* Auto Sign Copy Card */}
                   <div className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative">
                     {globalSettings?.isAutoSignMaintenance && (
@@ -3982,6 +3988,7 @@ Mobile-
                     </div>
                   </div>
                 </div>
+              </div>
               )}
             </div>
           )}
@@ -4343,7 +4350,7 @@ Mobile-
                 </div>
               </div>
             </motion.div>
-            )}
+          )}
         </div>
       </main>
 

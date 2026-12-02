@@ -773,13 +773,14 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         rawPhone = '88' + rawPhone;
       }
 
+      const customNote = (globalSettings?.approvalCustomMessage || '').trim();
       const msg = `অভিনন্দন! আপনার অ্যাকাউন্ট কনফার্ম ও অ্যাপ্রুভ (Approved) করা হয়েছে।
 
 ইউজার আইডি: ${targetUser.userId || 'N/A'}
 ইমেইল: ${targetUser.email}
 ${targetUser.password ? `পাসওয়ার্ড: ${targetUser.password}\n` : ''}
 এখন আপনি সরাসরি লগইন করতে পারবেন:
-https://all-services-roan.vercel.app/`;
+https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
 
       if (rawPhone) {
         const waUrl = `https://wa.me/${rawPhone}?text=${encodeURIComponent(msg)}`;
@@ -928,6 +929,7 @@ https://all-services-roan.vercel.app/`;
     premiumUnlockFee: globalSettings?.premiumUnlockFee || 500,
     isPremiumFeatureActive: globalSettings?.isPremiumFeatureActive ?? true,
     isServiceManagementActive: globalSettings?.isServiceManagementActive ?? true,
+    isPremiumFreeForEveryone: globalSettings?.isPremiumFreeForEveryone ?? false,
     bkashNumber: globalSettings?.bkashNumber || '',
     nagadNumber: globalSettings?.nagadNumber || '',
     rocketNumber: globalSettings?.rocketNumber || '',
@@ -996,6 +998,7 @@ https://all-services-roan.vercel.app/`;
     isTelegramNotifyActive: globalSettings?.isTelegramNotifyActive ?? false,
     isWhatsappNotifyActive: globalSettings?.isWhatsappNotifyActive ?? false,
     marqueeText: globalSettings?.marqueeText || 'যেকোনো অভিযোগ বা মূল্যবান পরামর্শ থাকলে আমাদের জানাতে ভুলবেন না। আপনাদের আস্থাই আমাদের মূল লক্ষ্য। ধন্যবাদ।',
+    approvalCustomMessage: globalSettings?.approvalCustomMessage || '',
     categories: globalSettings?.categories || ['NID', 'Certificate', 'Biometric', 'Location', 'Passport', 'Server', 'Tax', 'Government', 'Social', 'Premium'],
     apkLink: globalSettings?.apkLink || '',
     siteName: globalSettings?.siteName || 'All Services',
@@ -1018,6 +1021,7 @@ https://all-services-roan.vercel.app/`;
         premiumUnlockFee: globalSettings.premiumUnlockFee || 500,
         isPremiumFeatureActive: globalSettings.isPremiumFeatureActive ?? true,
         isServiceManagementActive: globalSettings.isServiceManagementActive ?? true,
+        isPremiumFreeForEveryone: globalSettings.isPremiumFreeForEveryone ?? false,
         bkashNumber: globalSettings.bkashNumber || '',
         nagadNumber: globalSettings.nagadNumber || '',
         rocketNumber: globalSettings.rocketNumber || '',
@@ -1087,6 +1091,7 @@ https://all-services-roan.vercel.app/`;
         isWhatsappNotifyActive: globalSettings.isWhatsappNotifyActive ?? false,
         categories: globalSettings.categories || ['NID', 'Certificate', 'Biometric', 'Location', 'Passport', 'Server', 'Tax', 'Government', 'Social', 'Premium'],
         apkLink: globalSettings.apkLink || '',
+        approvalCustomMessage: globalSettings.approvalCustomMessage || '',
         siteName: globalSettings.siteName || 'All Services',
         siteDescription: globalSettings.siteDescription || 'PLATFORM',
         logoUrl: globalSettings.logoUrl || '',
@@ -3677,7 +3682,8 @@ Data: ${order.data || "N/A"}`;
                                         onClick={() => {
                                           let raw = (u.whatsapp || '').trim().replace(/\D/g, '');
                                           if (raw.length === 11 && raw.startsWith('0')) raw = '88' + raw;
-                                          const msg = `অভিনন্দন! আপনার অ্যাকাউন্ট কনফার্ম ও অ্যাপ্রুভ করা হয়েছে।\n\nইউজার আইডি: ${u.userId || 'N/A'}\nইমেইল: ${u.email}\n\nলগইন লিংক:\nhttps://all-services-roan.vercel.app/`;
+                                          const customNote = (globalSettings?.approvalCustomMessage || '').trim();
+                                          const msg = `অভিনন্দন! আপনার অ্যাকাউন্ট কনফার্ম ও অ্যাপ্রুভ করা হয়েছে।\n\nইউজার আইডি: ${u.userId || 'N/A'}\nইমেইল: ${u.email}\n\nলগইন লিংক:\nhttps://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
                                           if (raw) window.open(`https://wa.me/${raw}?text=${encodeURIComponent(msg)}`, '_blank');
                                         }}
                                         className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap"
@@ -5012,6 +5018,25 @@ Data: ${order.data || "N/A"}`;
                       <p className="text-xs text-slate-500">The amount deducted from user's balance to unlock premium services.</p>
                     </div>
 
+                    <div className="flex items-center justify-between p-4 bg-emerald-50/50 rounded-xl border border-emerald-100">
+                      <div>
+                        <p className="text-sm font-bold text-slate-800">সবার জন্য ফ্রি প্রিমিয়াম (Free for All Users)</p>
+                        <p className="text-xs text-slate-500 mt-0.5">চালু করলে কোনো ফি ছাড়াই সব ইউজার প্রিমিয়াম সার্ভিস ব্যবহার করতে পারবে (টাকা লাগবে না)। বন্ধ করলে ফি দিয়ে আনলক করতে হবে।</p>
+                      </div>
+                      <button 
+                        onClick={() => setPremiumSettingsForm(prev => ({ ...prev, isPremiumFreeForEveryone: !prev.isPremiumFreeForEveryone }))}
+                        className={cn(
+                          "w-12 h-6 rounded-full transition-all relative cursor-pointer",
+                          premiumSettingsForm.isPremiumFreeForEveryone ? "bg-emerald-600" : "bg-slate-300"
+                        )}
+                      >
+                        <div className={cn(
+                          "absolute top-1 w-4 h-4 bg-white rounded-full transition-all shadow-sm",
+                          premiumSettingsForm.isPremiumFreeForEveryone ? "left-7" : "left-1"
+                        )} />
+                      </button>
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div className="space-y-2">
                         <label className="text-sm font-medium text-slate-700">Bkash Number</label>
@@ -6203,6 +6228,20 @@ Data: ${order.data || "N/A"}`;
                           />
                           <p className="text-[10px] text-slate-500 font-medium">ইউজার প্যানেলের উপরে স্ক্রলিং নোটিশ হিসেবে এটি দেখাবে।</p>
                         </div>
+
+                        <div className="space-y-2 mt-4 pt-4 border-t border-slate-200">
+                          <label className="text-sm font-bold text-slate-700 flex items-center gap-2">
+                            <MessageSquare className="w-4 h-4 text-emerald-500" />
+                            অ্যাকাউন্ট এপ্রুভাল কাস্টম মেসেজ নোট (Custom Approval Note)
+                          </label>
+                          <textarea 
+                            value={premiumSettingsForm.approvalCustomMessage || ''}
+                            onChange={(e) => setPremiumSettingsForm(prev => ({ ...prev, approvalCustomMessage: e.target.value }))}
+                            className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-emerald-500 min-h-[90px]"
+                            placeholder="যেমন: আমাদের টেলিগ্রাম গ্রুপে জয়েন করুন: https://t.me/... বা জরুরি নির্দেশিকা..."
+                          />
+                          <p className="text-[10px] text-slate-500 font-medium">ইউজার এপ্রুভ করার সময় হোয়াটসঅ্যাপে পাঠানো কনফার্মেশন মেসেজের শেষে এই অতিরিক্ত তথ্য বা নোট স্বয়ংক্রিয়ভাবে যুক্ত হবে।</p>
+                        </div>
                         
                         <div className="space-y-2 bg-amber-50 p-4 rounded-xl border border-amber-100">
                           <label className="text-sm font-bold text-amber-800 flex items-center gap-2">
@@ -6286,6 +6325,7 @@ Data: ${order.data || "N/A"}`;
                             premiumUnlockFee: premiumSettingsForm.premiumUnlockFee,
                             isPremiumFeatureActive: premiumSettingsForm.isPremiumFeatureActive,
                             isServiceManagementActive: premiumSettingsForm.isServiceManagementActive,
+                            isPremiumFreeForEveryone: premiumSettingsForm.isPremiumFreeForEveryone,
                             bkashNumber: premiumSettingsForm.bkashNumber,
                             nagadNumber: premiumSettingsForm.nagadNumber,
                             rocketNumber: premiumSettingsForm.rocketNumber,
@@ -6354,6 +6394,7 @@ Data: ${order.data || "N/A"}`;
                             isTelegramNotifyActive: premiumSettingsForm.isTelegramNotifyActive,
                             isWhatsappNotifyActive: premiumSettingsForm.isWhatsappNotifyActive,
                             marqueeText: premiumSettingsForm.marqueeText || '',
+                            approvalCustomMessage: premiumSettingsForm.approvalCustomMessage || '',
                             categories: premiumSettingsForm.categories || [],
                             apkLink: premiumSettingsForm.apkLink || '',
                             siteName: premiumSettingsForm.siteName || 'All Services',

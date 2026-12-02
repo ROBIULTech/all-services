@@ -99,6 +99,7 @@ export interface GlobalSettings {
   premiumUnlockFee: number;
   isPremiumFeatureActive: boolean;
   isServiceManagementActive: boolean;
+  isPremiumFreeForEveryone?: boolean;
   bkashNumber?: string;
   nagadNumber?: string;
   rocketNumber?: string;
@@ -140,6 +141,7 @@ export interface GlobalSettings {
   whatsappNotifyNumber?: string; // For automated WhatsApp notifications via API
   isTelegramNotifyActive?: boolean;
   isWhatsappNotifyActive?: boolean;
+  approvalCustomMessage?: string;
 
   // Token Based API Settings
   isAutoSignTokenBased?: boolean;
