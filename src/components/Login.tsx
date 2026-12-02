@@ -287,7 +287,6 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
         }
 
         // Check if regular user account is pending admin approval
-        // Check for isApproved === false or undefined/not approved
         const isUserApproved = profileData.role === 'admin' || profileData.isApproved === true;
         if (!isUserApproved) {
           setPendingProfile(profileData);

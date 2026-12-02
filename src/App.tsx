@@ -719,9 +719,46 @@ export default function App() {
     // Delay bootstrap slightly to allow auth to warm up
     const timer = setTimeout(() => {
       bootstrapAdmin();
+      bootstrapTestUser();
     }, 2000);
     return () => clearTimeout(timer);
   }, []);
+
+  const bootstrapTestUser = async () => {
+    if (localStorage.getItem('test_user_bootstrapped') === 'true') {
+      return;
+    }
+    try {
+      const testEmail = 'user@gmail.com';
+      localStorage.setItem('test_user_bootstrapped', 'true');
+      const q = query(collection(db, 'users'), where('email', '==', testEmail), limit(1));
+      const snapshot = await getDocs(q);
+      
+      if (snapshot.empty) {
+        console.log('Bootstrapping test user...');
+        const testUserId = 'test-user-id';
+        const testUserProfile: UserProfile = {
+          uid: testUserId,
+          userId: '100002',
+          email: testEmail,
+          password: 'password123',
+          whatsapp: '01711223344',
+          displayName: 'Test User',
+          photoURL: 'https://ui-avatars.com/api/?name=Test+User&background=6366f1&color=fff',
+          role: 'user',
+          balance: 5000,
+          isPremium: true,
+          isApproved: true,
+          isVerified: true,
+          createdAt: Timestamp.now()
+        };
+        await setDoc(doc(db, 'users', testUserId), testUserProfile);
+        console.log('Test user bootstrapped successfully.');
+      }
+    } catch (error: any) {
+      console.warn('Test user bootstrap notice:', error?.message || error);
+    }
+  };
 
   useEffect(() => {
     const initializeProducts = async () => {
