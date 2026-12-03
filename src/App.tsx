@@ -777,17 +777,8 @@ export default function App() {
         });
       };
 
-      // Load from local cache immediately if available to reduce quota and render UI immediately
-      const cached = localStorage.getItem('cached_portal_products');
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setProducts(mergeWithInitialProducts(parsed));
-            initializationRef.current.products = true;
-          }
-        } catch (_) {}
-      } else if (!products || products.length === 0) {
+      // Skip stale local cache to ensure fresh Firestore data is fetched directly
+      if (!products || products.length === 0) {
         setProducts(initialProducts);
       }
 
@@ -969,6 +960,11 @@ export default function App() {
         : { id };
       await setDoc(productRef, { ...baseFields, ...cleanUpdates }, { merge: true });
       
+      // Clear localStorage cache so fresh data is loaded
+      try {
+        localStorage.removeItem('cached_portal_products');
+      } catch (_) {}
+
       // Update local state instantly
       setProducts(prevProducts => {
         const nextProducts = prevProducts.map(p => p.id === id ? { ...p, ...updates } : p);
