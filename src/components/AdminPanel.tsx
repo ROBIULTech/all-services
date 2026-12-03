@@ -7,6 +7,7 @@ import {
   ShoppingBag, 
   Settings, 
   LogOut, 
+  LogIn,
   Search, 
   Bell, 
   Menu, 
@@ -3483,6 +3484,7 @@ Data: ${order.data || "N/A"}`;
                           <th className="px-3 py-3 text-xs font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">UserID</th>
                           <th className="px-3 py-3 text-xs font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">WhatsApp / Password</th>
                           <th className="px-3 py-3 text-xs font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">Balance</th>
+                          <th className="px-3 py-3 text-xs font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">ইউজার লগইন</th>
                           <th className="px-3 py-3 text-xs font-bold uppercase tracking-wider text-slate-500 text-right font-bangla whitespace-nowrap">Joined At / জয়েনিং সময়</th>
                           <th className="px-3 py-3 text-xs font-bold uppercase tracking-wider text-slate-500 text-right whitespace-nowrap">Action</th>
                         </tr>
@@ -3555,6 +3557,27 @@ Data: ${order.data || "N/A"}`;
                                     <Plus className="w-3 h-3" />
                                   </button>
                                 </div>
+                              )}
+                            </td>
+                            <td className="px-3 py-3 whitespace-nowrap">
+                              {u.role === 'admin' ? (
+                                <span className="text-slate-400 font-mono text-xs">-</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (confirm(`Do you want to log in as user ${u.displayName || u.email}?`)) {
+                                      localStorage.setItem('demo_session', JSON.stringify({ user: u, profile: u }));
+                                      setIsAdminViewingUserPanel(true);
+                                      window.location.reload();
+                                    }
+                                  }}
+                                  className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-600 text-indigo-600 hover:text-white rounded-lg text-xs font-bold transition-all shadow-sm border border-indigo-200 flex items-center gap-1 cursor-pointer"
+                                  title="Login to this user panel directly"
+                                >
+                                  <LogIn className="w-3.5 h-3.5" />
+                                  <span>প্যানেলে ঢুকুন</span>
+                                </button>
                               )}
                             </td>
                             <td className="px-3 py-3 text-right whitespace-nowrap">

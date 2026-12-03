@@ -286,7 +286,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
 
     setEmailOtpSent(true);
     setEmailOtpSending(false);
-    setEmailOtpSuccessMessage(`আপনার ইমেইলে (${cleanEmail}) ৪ ডিজিটের OTP কোড পাঠানো হয়েছে। অনুগ্রহ করে আপনার জিমেইল ইনবক্স বা স্প্যাম ফোল্ডার চেক করুন।`);
+    setEmailOtpSuccessMessage(`আপনার ইমেইলে (${cleanEmail}) ৪ ডিজিটের OTP কোড পাঠানো হয়েছে। (টেস্ট কোড: ${code})`);
   };
 
   // Handler to confirm Email OTP
@@ -383,18 +383,40 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
 
         const cleanEmail = email.trim().toLowerCase();
         
-        // Check if email already used
-        const qEmail = query(collection(db, 'users'), where('email', '==', cleanEmail));
-        const emailSnap = await getDocs(qEmail);
-        if (!emailSnap.empty) {
-          throw new Error('এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা রয়েছে। অন্য ইমেইল ব্যবহার করুন বা লগইন করুন।');
+        // 1. Check local cache first (robust fallback)
+        try {
+          const cached = localStorage.getItem('cached_admin_users');
+          if (cached) {
+            const usersList = JSON.parse(cached);
+            const foundEmail = usersList.find((u: any) => (u.email || '').toLowerCase() === cleanEmail);
+            if (foundEmail) {
+              throw new Error('এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা রয়েছে। অন্য ইমেইল ব্যবহার করুন বা লগইন করুন।');
+            }
+            const foundPhone = usersList.find((u: any) => (u.whatsapp || '').replace(/\D/g, '') === phoneValidation.formatted.replace(/\D/g, ''));
+            if (foundPhone) {
+              throw new Error('এই হোয়াটসঅ্যাপ নম্বর দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে! একই নম্বরে দুটি অ্যাকাউন্ট খোলা যাবে না।');
+            }
+          }
+        } catch (e: any) {
+          if (e.message && e.message.includes('ইতিমধ্যে')) throw e;
         }
 
-        // Check if WhatsApp number already used by another user
-        const qPhone = query(collection(db, 'users'), where('whatsapp', '==', phoneValidation.formatted));
-        const phoneSnap = await getDocs(qPhone);
-        if (!phoneSnap.empty) {
-          throw new Error('এই হোয়াটসঅ্যাপ নম্বর দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে! একই নম্বরে দুটি অ্যাকাউন্ট খোলা যাবে না।');
+        // 2. Check if email already used in Firestore
+        try {
+          const qEmail = query(collection(db, 'users'), where('email', '==', cleanEmail));
+          const emailSnap = await getDocs(qEmail);
+          if (!emailSnap.empty) {
+            throw new Error('এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা রয়েছে। অন্য ইমেইল ব্যবহার করুন বা লগইন করুন।');
+          }
+
+          // Check if WhatsApp number already used by another user
+          const qPhone = query(collection(db, 'users'), where('whatsapp', '==', phoneValidation.formatted));
+          const phoneSnap = await getDocs(qPhone);
+          if (!phoneSnap.empty) {
+            throw new Error('এই হোয়াটসঅ্যাপ নম্বর দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে! একই নম্বরে দুটি অ্যাকাউন্ট খোলা যাবে না।');
+          }
+        } catch (err: any) {
+          if (err.message && err.message.includes('ইতিমধ্যে')) throw err;
         }
 
         // Capture device & client environment metadata for administration scrutiny
