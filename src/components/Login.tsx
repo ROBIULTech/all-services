@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { LogIn, ShieldCheck, Shield, Mail, Lock, ArrowLeft, Eye, EyeOff, CheckCircle, MessageSquare, Clock, Monitor, Smartphone, Download, Bookmark, AlertCircle, KeyRound, Send, Check } from 'lucide-react';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, auth, db, doc, getDoc, setDoc, serverTimestamp, query, where, collection, getDocs, signInAnonymously, sendEmailVerification, signOut } from '../firebase';
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, auth, db, doc, getDoc, setDoc, serverTimestamp, query, where, collection, getDocs, signInAnonymously, sendEmailVerification, applyActionCode, signOut } from '../firebase';
 import { motion } from 'motion/react';
 import { Logo } from './Logo';
 import { GlobalSettings } from '../types';
@@ -136,6 +136,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailOtpSending, setEmailOtpSending] = useState(false);
   const [emailOtpSuccessMessage, setEmailOtpSuccessMessage] = useState('');
+  const [emailVerifyCodeInput, setEmailVerifyCodeInput] = useState('');
 
   const getAdminVerificationPhone = () => {
     const rawNumber = globalSettings?.whatsappSupportNumber || globalSettings?.adminPhoneNumber || globalSettings?.whatsappNotifyNumber || '8801811152997';
@@ -160,6 +161,41 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
     window.addEventListener('popstate', checkPath);
     return () => window.removeEventListener('popstate', checkPath);
   }, []);
+
+  // Automatically check Firebase email verification status every 3s & on window focus while waiting
+  useEffect(() => {
+    if (isLogin || !emailOtpSent || isEmailVerified) return;
+
+    let cancelled = false;
+    const checkVerifiedStatus = async () => {
+      try {
+        const cleanEmail = (email || '').trim().toLowerCase();
+        const currentUser = auth.currentUser;
+        if (currentUser && currentUser.email?.toLowerCase() === cleanEmail) {
+          await currentUser.reload();
+          if (currentUser.emailVerified && !cancelled) {
+            await currentUser.getIdToken(true).catch(() => {});
+            setIsEmailVerified(true);
+            setError('');
+            setEmailOtpSuccessMessage('আপনার জিমেইল সফলভাবে ফায়ারবেস দিয়ে ভেরিফাইড হয়েছে!');
+          }
+        }
+      } catch {
+        // Ignore transient reload errors during polling
+      }
+    };
+
+    const intervalId = window.setInterval(checkVerifiedStatus, 3000);
+    window.addEventListener('focus', checkVerifiedStatus);
+    document.addEventListener('visibilitychange', checkVerifiedStatus);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', checkVerifiedStatus);
+      document.removeEventListener('visibilitychange', checkVerifiedStatus);
+    };
+  }, [isLogin, emailOtpSent, isEmailVerified, email]);
 
   // Handler to request OTP or 1-click verification via WhatsApp
   const handleRequestOtp = async (e?: React.MouseEvent) => {
@@ -356,7 +392,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
       }
 
       setEmailOtpSent(true);
-      setEmailOtpSuccessMessage(`ফায়ারবেস থেকে আপনার জিমেইলে (${cleanEmail}) একটি ভেরিফিকেশন লিংক পাঠানো হয়েছে! অনুগ্রহ করে আপনার জিমেইল ইনবক্স (বা Spam ফোল্ডার) ওপেন করে লিংকে ক্লিক করুন, এরপর নিচের "ভেরিফিকেশন যাচাই করুন" বাটনে চাপ দিন।`);
+      setEmailOtpSuccessMessage(`ফায়ারবেস থেকে আপনার জিমেইলে (${cleanEmail}) ভেরিফিকেশন মেসেজ পাঠানো হয়েছে! জিমেইল ইনবক্স/Spam থেকে লিংকে ক্লিক করুন অথবা লিংক/কোড কপি করে নিচের বক্সে পেস্ট করে যাচাই করুন।`);
     } catch (err: any) {
       if (err?.code === 'auth/email-already-in-use') {
         try {
@@ -374,7 +410,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
           } else {
             await sendEmailVerification(cred.user);
             setEmailOtpSent(true);
-            setEmailOtpSuccessMessage(`ফায়ারবেস থেকে আপনার জিমেইলে (${cleanEmail}) একটি ভেরিফিকেশন লিংক পাঠানো হয়েছে! জিমেইল ইনবক্স/Spam চেক করে লিংকে ক্লিক করুন এবং নিচের "ভেরিফিকেশন যাচাই করুন" বাটনে চাপ দিন।`);
+            setEmailOtpSuccessMessage(`ফায়ারবেস থেকে আপনার জিমেইলে (${cleanEmail}) ভেরিফিকেশন মেসেজ পাঠানো হয়েছে! জিমেইল ইনবক্স/Spam থেকে লিংকে ক্লিক করুন অথবা লিংক/কোড কপি করে নিচের বক্সে পেস্ট করে যাচাই করুন।`);
           }
         } catch {
           setError('এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট খোলা রয়েছে! অন্য ইমেইল ব্যবহার করুন অথবা লগইন করুন।');
@@ -395,24 +431,91 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
     }
   };
 
-  // Handler to check Firebase Email Verification status after user clicks link in Gmail
+  // Extract oobCode from a Firebase verification URL or raw oobCode string
+  const extractOobCode = (rawInput: string): string => {
+    const trimmed = (rawInput || '').trim();
+    if (!trimmed) return '';
+    try {
+      if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+        const parsed = new URL(trimmed);
+        const codeParam = parsed.searchParams.get('oobCode');
+        if (codeParam) return codeParam.trim();
+      }
+    } catch {
+      // Fallback to regex parsing
+    }
+    const match = trimmed.match(/[?&]oobCode=([^&\s]+)/);
+    if (match && match[1]) {
+      return decodeURIComponent(match[1]).trim();
+    }
+    return trimmed;
+  };
+
+  // Handler to verify Firebase Email status (supports both clicked link refresh & pasted verification link/oobCode)
   const handleConfirmEmailOtp = async (e: React.MouseEvent) => {
     e.preventDefault();
     setError('');
     const cleanEmail = (email || '').trim().toLowerCase();
-    if (!auth.currentUser || auth.currentUser.email?.toLowerCase() !== cleanEmail) {
-      setError('প্রথমে "জিমেইলে ভেরিফিকেশন লিংক পাঠান" বাটনে ক্লিক করুন।');
+    if (!cleanEmail) {
+      setError('অনুগ্রহ করে আপনার ইমেইল লিখুন।');
       return;
     }
 
     setEmailOtpSending(true);
     try {
-      await auth.currentUser.reload();
-      if (auth.currentUser.emailVerified) {
+      // 1. If the user pasted a Firebase verification link or oobCode from Gmail, apply it directly on Firebase Auth
+      const pastedCode = extractOobCode(emailVerifyCodeInput);
+      let codeInvalidError: string | null = null;
+      if (pastedCode) {
+        try {
+          await applyActionCode(auth, pastedCode);
+        } catch (codeErr: any) {
+          // If the user already clicked the link in Gmail, applyActionCode throws invalid-action-code,
+          // so we still check currentUser.emailVerified right below before reporting an error.
+          if (codeErr?.code === 'auth/expired-action-code') {
+            codeInvalidError = 'ভেরিফিকেশন লিংক/কোডটির মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে নতুন করে পাঠান।';
+          } else if (codeErr?.code === 'auth/invalid-action-code') {
+            codeInvalidError = 'ভুল বা পূর্বে ব্যবহৃত ভেরিফিকেশন লিংক/কোড।';
+          } else {
+            codeInvalidError = codeErr?.message || 'কোড যাচাই করতে সমস্যা হয়েছে।';
+          }
+        }
+      }
+
+      // 2. Ensure we have an up-to-date Firebase Auth user session (re-authenticate if page/iframe refreshed)
+      let currentUser = auth.currentUser;
+      if (!currentUser || currentUser.email?.toLowerCase() !== cleanEmail) {
+        if (password && password.length >= 6) {
+          try {
+            const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+            currentUser = cred.user;
+          } catch {
+            // Keep null if password/account mismatch
+          }
+        }
+      }
+
+      if (!currentUser || currentUser.email?.toLowerCase() !== cleanEmail) {
+        if (codeInvalidError) {
+          setError(codeInvalidError);
+        } else {
+          setError('প্রথমে "জিমেইলে ভেরিফিকেশন লিংক পাঠান" বাটনে ক্লিক করুন।');
+        }
+        return;
+      }
+
+      // 3. Force reload & fresh ID token from Firebase servers so emailVerified updates immediately
+      await currentUser.reload();
+      await currentUser.getIdToken(true).catch(() => {});
+
+      if (currentUser.emailVerified) {
         setIsEmailVerified(true);
         setEmailOtpSuccessMessage('আপনার জিমেইল সফলভাবে ফায়ারবেস দিয়ে ভেরিফাইড হয়েছে!');
       } else {
-        setError('আপনার জিমেইলটি এখনো ভেরিফাই হয়নি! অনুগ্রহ করে জিমেইল ইনবক্স বা Spam ফোল্ডারে যাওয়া ফায়ারবেসের লিংকে ক্লিক করুন, তারপর এখানে "ভেরিফিকেশন যাচাই করুন" বাটনে চাপ দিন।');
+        setError(
+          codeInvalidError ||
+          'আপনার জিমেইলটি এখনো ভেরিফাই হয়নি! জিমেইলে যাওয়া ফায়ারবেস লিংকে ক্লিক করুন অথবা লিংকটি কপি করে উপরের বক্সে পেস্ট করে "ভেরিফিকেশন যাচাই করুন" বাটনে চাপ দিন।'
+        );
       }
     } catch (err: any) {
       setError(err?.message || 'ভেরিফিকেশন যাচাই করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।');
@@ -960,9 +1063,22 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                       {emailOtpSent && (
                         <div className="p-3 bg-white border border-indigo-200 rounded-xl space-y-2.5">
                           <p className="text-xs font-medium text-slate-700 leading-relaxed">
-                            ১. আপনার জিমেইল ইনবক্স (বা Spam ফোল্ডার) খুলে ফায়ারবেসের পাঠানো লিংকটিতে ক্লিক করুন।<br />
-                            ২. লিংকে ক্লিক করার পর নিচের বাটনে চাপ দিয়ে নিশ্চিত করুন:
+                            ১. আপনার জিমেইল ইনবক্স (বা Spam ফোল্ডার) থেকে ফায়ারবেসের পাঠানো লিংকে ক্লিক করুন (অটোমেটিক যাচাই হবে)।<br />
+                            ২. অথবা লিংক/ভেরিফিকেশন কোড কপি করে নিচের বক্সে পেস্ট করুন:
                           </p>
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-bold text-slate-700 flex items-center gap-1.5">
+                              <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
+                              <span>ফায়ারবেস লিংক বা কোড পেস্ট করুন (ঐচ্ছিক):</span>
+                            </label>
+                            <input
+                              type="text"
+                              value={emailVerifyCodeInput}
+                              onChange={(e) => setEmailVerifyCodeInput(e.target.value)}
+                              placeholder="জিমেইল থেকে কপি করা লিংক বা oobCode পেস্ট করুন..."
+                              className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                          </div>
                           <button
                             type="button"
                             onClick={handleConfirmEmailOtp}
@@ -987,6 +1103,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                           setIsEmailVerified(false);
                           setEmailOtpSent(false);
                           setEmailOtpSuccessMessage('');
+                          setEmailVerifyCodeInput('');
                           signOut(auth).catch(() => {});
                         }}
                         className="text-[11px] text-emerald-700 underline font-medium hover:text-emerald-900"

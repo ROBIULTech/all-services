@@ -3528,7 +3528,14 @@ Data: ${order.data || "N/A"}`;
                             </td>
                             <td className="px-3 py-3 text-xs">
                                 <p className="font-bold text-slate-900 line-clamp-1 group-hover/infohover:text-indigo-600 transition-colors">{u.displayName || 'Unknown User'}</p>
-                                <p className="text-[10px] text-slate-500 font-mono italic">{u.email}</p>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <p className="text-[10px] text-slate-500 font-mono italic">{u.email}</p>
+                                  {u.isEmailVerified && (
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200" title="Email Verified">
+                                      ✓ ভেরিফাইড
+                                    </span>
+                                  )}
+                                </div>
                             </td>
                             <td className="px-3 py-3">
                               <span className="text-xs font-mono text-indigo-600 font-bold bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100 whitespace-nowrap">{u.userId || 'N/A'}</span>
@@ -3928,7 +3935,14 @@ Data: ${order.data || "N/A"}`;
                                           </span>
                                         )}
                                       </p>
-                                      <p className="text-xs text-slate-500 font-mono">{u.email}</p>
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <p className="text-xs text-slate-500 font-mono">{u.email}</p>
+                                        {u.isEmailVerified && (
+                                          <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200" title="Email Verified">
+                                            ✓ ভেরিফাইড
+                                          </span>
+                                        )}
+                                      </div>
                                     </div>
                                   </div>
                                 </td>
