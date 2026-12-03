@@ -387,7 +387,7 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
       if (detectedCost === undefined && !isLowBal) return;
 
       const mergedConfigs = getMergedProviderRateConfigs(globalSettings);
-      const prod = products.find((p) => p.id === serviceId);
+      const prod = products.find((p) => Number(p.id) === Number(serviceId));
       const cfg = mergedConfigs[String(serviceId)] || {
         serviceId,
         serviceLabel: prod?.titleBn || `Service #${serviceId}`,
@@ -834,7 +834,7 @@ Mobile-
     data: string,
     autoResult?: { resultFile?: string; successLink?: string; status?: 'completed' | 'pending' }
   ) => {
-    const product = products.find(p => p.id === productId);
+    const product = products.find(p => Number(p.id) === Number(productId));
     if (!product || !userProfile) return;
 
     const price = calculatePrice(product.price, product);
@@ -1729,7 +1729,7 @@ Mobile-
             {isSidebarOpen && (
               <div className="flex flex-col items-start leading-tight">
                 <span>স্মার্ট ভোটার অনুসন্ধান</span>
-                <span className="text-[10px] font-bold text-teal-500">৳{calculatePrice(products.find(p => p.id === 105)?.price || 300, products.find(p => p.id === 105)).toFixed(2)}</span>
+                <span className="text-[10px] font-bold text-teal-500">৳{calculatePrice(products.find(p => Number(p.id) === 105)?.price ?? 50, products.find(p => Number(p.id) === 105)).toFixed(2)}</span>
               </div>
             )}
           </button>
@@ -2931,7 +2931,7 @@ Mobile-
                         <p className="text-slate-300 text-xs mt-1">সার্ভারের কাজ চলছে, কিছুক্ষণ পর আবার চেষ্টা করুন।</p>
                       </div>
             )}
-                    {!(products.find(p => p.id === 101)?.isActive ?? true) && (
+                    {!(products.find(p => Number(p.id) === 101)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
                           <AlertTriangle className="w-6 h-6 text-amber-500" />
@@ -3021,7 +3021,7 @@ Mobile-
                                 <span className="text-xs font-bold">i</span>
                               </div>
                               <div>
-                                <p className="text-sm font-bold text-slate-800">নতুন সার্চে ৳{calculatePrice(products.find(p => p.id === 101)?.price || 300, products.find(p => p.id === 101)).toFixed(2)} কাটা হবে।</p>
+                                <p className="text-sm font-bold text-slate-800">নতুন সার্চে ৳{calculatePrice(products.find(p => Number(p.id) === 101)?.price ?? 60, products.find(p => Number(p.id) === 101)).toFixed(2)} কাটা হবে।</p>
                                 <p className="text-xs text-slate-600">হিস্ট্রি থেকে পুনরায় দেখা সম্পূর্ণ ফ্রি!</p>
                               </div>
                             </div>
@@ -3043,8 +3043,8 @@ Mobile-
                                   // API Mode
                                   setIsPlacingOrder(true);
                                   try {
-                                    const p101 = products.find(p => p.id === 101);
-                                    const price = calculatePrice(p101?.price || 0, p101);
+                                    const p101 = products.find(p => Number(p.id) === 101);
+                                    const price = calculatePrice(p101?.price ?? 60, p101);
                                     if (userProfile.balance < price) {
                                       alert('Insufficient balance!');
                                       setIsPlacingOrder(false);
@@ -3081,11 +3081,11 @@ Mobile-
                                   if (success) setAutoSignNid('');
                                 }
                               }}
-                              disabled={!autoSignNid || isPlacingOrder || !(products.find(p => p.id === 101)?.isActive ?? true) || globalSettings?.isAutoSignMaintenance}
+                              disabled={!autoSignNid || isPlacingOrder || !(products.find(p => Number(p.id) === 101)?.isActive ?? true) || globalSettings?.isAutoSignMaintenance}
                               className="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
                             >
                               <ShoppingCart className="w-5 h-5" />
-                              অর্ডার করুন (৳{calculatePrice(products.find(p => p.id === 101)?.price || 0, products.find(p => p.id === 101)).toFixed(2)})
+                              অর্ডার করুন (৳{calculatePrice(products.find(p => Number(p.id) === 101)?.price ?? 60, products.find(p => Number(p.id) === 101)).toFixed(2)})
                             </button>
                           </>
                         );
@@ -3103,7 +3103,7 @@ Mobile-
                         <p className="text-slate-300 text-xs mt-1">সার্ভারের কাজ চলছে, কিছুক্ষণ পর আবার চেষ্টা করুন।</p>
                       </div>
             )}
-                    {!(products.find(p => p.id === 102)?.isActive ?? true) && (
+                    {!(products.find(p => Number(p.id) === 102)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
                           <AlertTriangle className="w-6 h-6 text-amber-500" />
@@ -3224,7 +3224,7 @@ Mobile-
                               </div>
                               <div>
                                 <p className="text-sm font-bold text-slate-700">
-                                  প্রতিটি যাচাইয়ের জন্য ৳{calculatePrice(products.find(p => p.id === 102)?.options?.find((opt: any) => opt.name === infoCategory)?.price || products.find(p => p.id === 102)?.price || 0, products.find(p => p.id === 102)).toFixed(2)} কাটা হবে।
+                                  প্রতিটি যাচাইয়ের জন্য ৳{calculatePrice(products.find(p => Number(p.id) === 102)?.options?.find((opt: any) => opt.name === infoCategory)?.price || products.find(p => Number(p.id) === 102)?.price || 0, products.find(p => Number(p.id) === 102)).toFixed(2)} কাটা হবে।
                                 </p>
                               </div>
                             </div>
@@ -3237,7 +3237,7 @@ Mobile-
                                   onChange={(e) => setInfoCategory(e.target.value)}
                                   className="w-full border border-emerald-500 rounded-lg px-4 py-3 text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none transition-all bg-white"
                                 >
-                                  {products.find(p => p.id === 102)?.options?.map((opt: any) => (
+                                  {products.find(p => Number(p.id) === 102)?.options?.map((opt: any) => (
                                     <option key={opt.name} value={opt.name}>{opt.name}</option>
                                   )) || (
                                     <>
@@ -3301,7 +3301,7 @@ Mobile-
                                   // API Mode
                                   setIsPlacingOrder(true);
                                   try {
-                                    const p102 = products.find(p => p.id === 102);
+                                    const p102 = products.find(p => Number(p.id) === 102);
                                     const price = calculatePrice(p102?.options?.find((opt: any) => opt.name === infoCategory)?.price || p102?.price || 0, p102);
                                     if (userProfile.balance < price) {
                                       alert('Insufficient balance!');
@@ -3373,11 +3373,11 @@ Mobile-
                                   }
                                 }
                               }}
-                              disabled={!(infoCategory === 'Biometric Checker' || infoCategory === 'Mobile Number' ? infoPhone.trim() : infoNumber.trim()) || isPlacingOrder || !(products.find(p => p.id === 102)?.isActive ?? true) || globalSettings?.isInfoVerifyMaintenance}
+                              disabled={!(infoCategory === 'Biometric Checker' || infoCategory === 'Mobile Number' ? infoPhone.trim() : infoNumber.trim()) || isPlacingOrder || !(products.find(p => Number(p.id) === 102)?.isActive ?? true) || globalSettings?.isInfoVerifyMaintenance}
                               className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50 shadow-sm"
                             >
                               <Search className="w-5 h-5" />
-                              তথ্য / বায়োমেট্রিক যাচাই করুন (৳{calculatePrice(products.find(p => p.id === 102)?.options?.find((opt: any) => opt.name === infoCategory)?.price || products.find(p => p.id === 102)?.price || 0, products.find(p => p.id === 102)).toFixed(2)})
+                              তথ্য / বায়োমেট্রিক যাচাই করুন (৳{calculatePrice(products.find(p => Number(p.id) === 102)?.options?.find((opt: any) => opt.name === infoCategory)?.price || products.find(p => Number(p.id) === 102)?.price || 0, products.find(p => Number(p.id) === 102)).toFixed(2)})
                             </button>
                           </>
                         );
@@ -3396,7 +3396,7 @@ Mobile-
                         <p className="text-slate-300 text-xs mt-1">সার্ভারের কাজ চলছে, কিছুক্ষণ পর আবার চেষ্টা করুন।</p>
                       </div>
             )}
-                    {!(products.find(p => p.id === 103)?.isActive ?? true) && (
+                    {!(products.find(p => Number(p.id) === 103)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
                           <AlertTriangle className="w-6 h-6 text-amber-500" />
@@ -3542,8 +3542,8 @@ Mobile-
                                   // API Mode
                                   setIsPlacingOrder(true);
                                   try {
-                                    const p103 = products.find(p => p.id === 103);
-                                    const price = calculatePrice(p103?.price || 0, p103);
+                                    const p103 = products.find(p => Number(p.id) === 103);
+                                    const price = calculatePrice(p103?.price ?? 85, p103);
                                     if (userProfile.balance < price) {
                                       alert('Insufficient balance!');
                                       setIsPlacingOrder(false);
@@ -3629,11 +3629,11 @@ Mobile-
                                   }
                                 }
                               }}
-                              disabled={!photoNid || !photoDob || isPlacingOrder || !(products.find(p => p.id === 103)?.isActive ?? true) || globalSettings?.isServerCopyMaintenance}
+                              disabled={!photoNid || !photoDob || isPlacingOrder || !(products.find(p => Number(p.id) === 103)?.isActive ?? true) || globalSettings?.isServerCopyMaintenance}
                               className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50 shadow-lg shadow-blue-500/20"
                             >
                               <Edit3 className="w-5 h-5" />
-                              ছবি বের করুন (চার্জ ৳{calculatePrice(products.find(p => p.id === 103)?.price || 300, products.find(p => p.id === 103))})
+                              ছবি বের করুন (চার্জ ৳{calculatePrice(products.find(p => Number(p.id) === 103)?.price ?? 85, products.find(p => Number(p.id) === 103))})
                             </button>
                           </>
                         );
@@ -3652,7 +3652,7 @@ Mobile-
                         <p className="text-slate-300 text-xs mt-1">সার্ভারের কাজ চলছে, কিছুক্ষণ পর আবার চেষ্টা করুন।</p>
                       </div>
             )}
-                    {!(products.find(p => p.id === 104)?.isActive ?? true) && (
+                    {!(products.find(p => Number(p.id) === 104)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
                           <AlertTriangle className="w-6 h-6 text-amber-500" />
@@ -3796,8 +3796,8 @@ Mobile-
                                 if (globalSettings?.isAutoNidApiActive) {
                                   setIsPlacingOrder(true);
                                   try {
-                                    const p104 = products.find(p => p.id === 104);
-                                    const price = calculatePrice(p104?.price || 0, p104);
+                                    const p104 = products.find(p => Number(p.id) === 104);
+                                    const price = calculatePrice(p104?.price ?? 100, p104);
                                     if (userProfile.balance < price) {
                                       alert('Insufficient balance!');
                                       setIsPlacingOrder(false);
@@ -3890,11 +3890,11 @@ Mobile-
                                   }
                                 }
                               }}
-                              disabled={!autoNidNumber || !autoNidDob || isPlacingOrder || !(products.find(p => p.id === 104)?.isActive ?? true) || globalSettings?.isAutoNidMaintenance}
+                              disabled={!autoNidNumber || !autoNidDob || isPlacingOrder || !(products.find(p => Number(p.id) === 104)?.isActive ?? true) || globalSettings?.isAutoNidMaintenance}
                               className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
                             >
                               <CreditCard className="w-5 h-5" />
-                              অর্ডার করুন (৳{calculatePrice(products.find(p => p.id === 104)?.price || 300, products.find(p => p.id === 104))})
+                              অর্ডার করুন (৳{calculatePrice(products.find(p => Number(p.id) === 104)?.price ?? 100, products.find(p => Number(p.id) === 104))})
                             </button>
                           </>
                         );
@@ -3904,7 +3904,7 @@ Mobile-
 
                   {/* Smart Voter Search Card */}
                   <div id="premium-service-105" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative transition-all">
-                    {!(products.find(p => p.id === 105)?.isActive ?? true) && (
+                    {!(products.find(p => Number(p.id) === 105)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
                           <AlertTriangle className="w-6 h-6 text-amber-500" />
@@ -3996,7 +3996,7 @@ Mobile-
                               className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2"
                             >
                               <Search className="w-5 h-5" />
-                              অনুসন্ধান করুন (৳{calculatePrice(products.find(p => p.id === 105)?.price || 300, products.find(p => p.id === 105))})
+                              অনুসন্ধান করুন (৳{calculatePrice(products.find(p => Number(p.id) === 105)?.price ?? 50, products.find(p => Number(p.id) === 105))})
                             </button>
                           </div>
                         );
@@ -4006,7 +4006,7 @@ Mobile-
 
                   {/* Voter List Download Card */}
                   <div id="premium-service-111" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative transition-all">
-                    {!(products.find(p => p.id === 111)?.isActive ?? true) && (
+                    {!(products.find(p => Number(p.id) === 111)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
                           <AlertTriangle className="w-6 h-6 text-amber-500" />
@@ -4115,8 +4115,8 @@ Mobile-
                                 if (globalSettings?.isVoterListApiActive) {
                                   setIsPlacingOrder(true);
                                   try {
-                                    const p111 = products.find(p => p.id === 111);
-                                    const price = calculatePrice(p111?.price || 50, p111);
+                                    const p111 = products.find(p => Number(p.id) === 111);
+                                    const price = calculatePrice(p111?.price ?? 50, p111);
                                     if (userProfile.balance < price) {
                                       alert('অপর্যাপ্ত ব্যালেন্স! দয়া করে রিচার্জ করুন।');
                                       setIsPlacingOrder(false);
@@ -4173,7 +4173,7 @@ Mobile-
                                   }
                                 }
                               }}
-                              disabled={!voterAreaInput.trim() || isPlacingOrder || !(products.find(p => p.id === 111)?.isActive ?? true) || globalSettings?.isVoterListMaintenance}
+                              disabled={!voterAreaInput.trim() || isPlacingOrder || !(products.find(p => Number(p.id) === 111)?.isActive ?? true) || globalSettings?.isVoterListMaintenance}
                               className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-indigo-500/20"
                             >
                               {isPlacingOrder ? (
@@ -4181,7 +4181,7 @@ Mobile-
                               ) : (
                                 <Search className="w-5 h-5" />
                               )}
-                              ভোটার লিস্ট খুঁজুন (৳{calculatePrice(products.find(p => p.id === 111)?.price || 50, products.find(p => p.id === 111))})
+                              ভোটার লিস্ট খুঁজুন (৳{calculatePrice(products.find(p => Number(p.id) === 111)?.price ?? 50, products.find(p => Number(p.id) === 111))})
                             </button>
                           </>
                         );
@@ -4191,7 +4191,7 @@ Mobile-
 
                   {/* TIN Certificate API Card */}
                   <div id="premium-service-112" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative transition-all">
-                    {!(products.find(p => p.id === 112)?.isActive ?? true) && (
+                    {!(products.find(p => Number(p.id) === 112)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
                           <AlertTriangle className="w-6 h-6 text-amber-500" />
@@ -4209,7 +4209,7 @@ Mobile-
                         <p className="text-sm text-slate-500 mt-1">১২ সংখ্যার TIN নম্বর দিয়ে সরাসরি টিন সার্টিফিকেট / তথ্য সংগ্রহ করুন।</p>
                       </div>
                       <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200 whitespace-nowrap">
-                        ৳{calculatePrice(products.find(p => p.id === 112)?.price || 50, products.find(p => p.id === 112))}
+                        ৳{calculatePrice(products.find(p => Number(p.id) === 112)?.price ?? 50, products.find(p => Number(p.id) === 112))}
                       </span>
                     </div>
                     <div className="p-6 space-y-6">
@@ -4298,8 +4298,8 @@ Mobile-
                                 if (globalSettings?.isTinCertApiActive) {
                                   setIsPlacingOrder(true);
                                   try {
-                                    const p112 = products.find(p => p.id === 112);
-                                    const price = calculatePrice(p112?.price || 50, p112);
+                                    const p112 = products.find(p => Number(p.id) === 112);
+                                    const price = calculatePrice(p112?.price ?? 50, p112);
                                     if (userProfile.balance < price) {
                                       alert('অপর্যাপ্ত ব্যালেন্স! দয়া করে রিচার্জ করুন।');
                                       setIsPlacingOrder(false);
@@ -4380,7 +4380,7 @@ Mobile-
                                   }
                                 }
                               }}
-                              disabled={!tinCertInput.trim() || isPlacingOrder || !(products.find(p => p.id === 112)?.isActive ?? true) || globalSettings?.isTinCertMaintenance}
+                              disabled={!tinCertInput.trim() || isPlacingOrder || !(products.find(p => Number(p.id) === 112)?.isActive ?? true) || globalSettings?.isTinCertMaintenance}
                               className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-orange-500/20"
                             >
                               {isPlacingOrder ? (
@@ -4388,7 +4388,7 @@ Mobile-
                               ) : (
                                 <CloudDownload className="w-5 h-5" />
                               )}
-                              Fetch TIN Data (৳{calculatePrice(products.find(p => p.id === 112)?.price || 50, products.find(p => p.id === 112))})
+                              Fetch TIN Data (৳{calculatePrice(products.find(p => Number(p.id) === 112)?.price ?? 50, products.find(p => Number(p.id) === 112))})
                             </button>
                           </div>
                         );
@@ -4398,7 +4398,7 @@ Mobile-
 
                   {/* NID User Pass Set Card */}
                   <div id="premium-service-113" className="bg-white rounded-xl border border-slate-200 overflow-hidden text-slate-800 shadow-sm relative lg:col-span-2 transition-all">
-                    {!(products.find(p => p.id === 113)?.isActive ?? true) && (
+                    {!(products.find(p => Number(p.id) === 113)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
                           <AlertTriangle className="w-6 h-6 text-amber-500" />
@@ -4416,7 +4416,7 @@ Mobile-
                         <p className="text-sm text-slate-500 mt-1">NID নম্বর, জন্ম তারিখ এবং Security Token দিয়ে ইউজার পাসওয়ার্ড সেট করুন।</p>
                       </div>
                       <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 border border-purple-200 whitespace-nowrap">
-                        ৳{calculatePrice(products.find(p => p.id === 113)?.price || 100, products.find(p => p.id === 113))}
+                        ৳{calculatePrice(products.find(p => Number(p.id) === 113)?.price ?? 100, products.find(p => Number(p.id) === 113))}
                       </span>
                     </div>
                     <div className="p-6 space-y-6">
@@ -4529,7 +4529,7 @@ Mobile-
 
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-slate-100">
                               <p className="text-xs font-bold text-slate-500">
-                                Wallet deduction: <span className="text-slate-800">৳{calculatePrice(products.find(p => p.id === 113)?.price || 100, products.find(p => p.id === 113))}</span>
+                                Wallet deduction: <span className="text-slate-800">৳{calculatePrice(products.find(p => Number(p.id) === 113)?.price ?? 100, products.find(p => Number(p.id) === 113))}</span>
                               </p>
                               <button 
                                 onClick={async () => {
@@ -4543,8 +4543,8 @@ Mobile-
                                   if (globalSettings?.isNidPassSetApiActive) {
                                     setIsPlacingOrder(true);
                                     try {
-                                      const p113 = products.find(p => p.id === 113);
-                                      const price = calculatePrice(p113?.price || 100, p113);
+                                      const p113 = products.find(p => Number(p.id) === 113);
+                                      const price = calculatePrice(p113?.price ?? 100, p113);
                                       if (userProfile.balance < price) {
                                         alert('অপর্যাপ্ত ব্যালেন্স! দয়া করে রিচার্জ করুন।');
                                         setIsPlacingOrder(false);
@@ -4607,7 +4607,7 @@ Mobile-
                                     }
                                   }
                                 }}
-                                disabled={!nidPassNid.trim() || !nidPassDob.trim() || !nidPassToken.trim() || isPlacingOrder || !(products.find(p => p.id === 113)?.isActive ?? true) || globalSettings?.isNidPassSetMaintenance}
+                                disabled={!nidPassNid.trim() || !nidPassDob.trim() || !nidPassToken.trim() || isPlacingOrder || !(products.find(p => Number(p.id) === 113)?.isActive ?? true) || globalSettings?.isNidPassSetMaintenance}
                                 className="bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-purple-500/20 whitespace-nowrap"
                               >
                                 {isPlacingOrder ? (
@@ -4635,7 +4635,7 @@ Mobile-
                         <p className="text-slate-300 text-xs mt-1">সার্ভারের কাজ চলছে, কিছুক্ষণ পর আবার চেষ্টা করুন।</p>
                       </div>
                     )}
-                    {!(products.find(p => p.id === 114)?.isActive ?? true) && (
+                    {!(products.find(p => Number(p.id) === 114)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
                           <AlertTriangle className="w-6 h-6 text-amber-500" />
@@ -4653,7 +4653,7 @@ Mobile-
                         <p className="text-sm text-slate-500 mt-1">NID নম্বর ও জন্ম তারিখ দিয়ে সরাসরি অফিশিয়াল সার্ভার কপি PDF বের করুন।</p>
                       </div>
                       <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-200 whitespace-nowrap">
-                        ৳{calculatePrice(products.find(p => p.id === 114)?.price || 35, products.find(p => p.id === 114))}
+                        ৳{calculatePrice(products.find(p => Number(p.id) === 114)?.price ?? 35, products.find(p => Number(p.id) === 114))}
                       </span>
                     </div>
                     <div className="p-6 space-y-6">
@@ -4766,7 +4766,7 @@ Mobile-
 
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-slate-100">
                               <p className="text-xs font-bold text-slate-500">
-                                চার্জ কাটা হবে: <span className="text-slate-800">৳{calculatePrice(products.find(p => p.id === 114)?.price || 35, products.find(p => p.id === 114))}</span>
+                                চার্জ কাটা হবে: <span className="text-slate-800">৳{calculatePrice(products.find(p => Number(p.id) === 114)?.price ?? 35, products.find(p => Number(p.id) === 114))}</span>
                               </p>
                               <button
                                 onClick={async () => {
@@ -4779,8 +4779,8 @@ Mobile-
                                   if (globalSettings?.isNidVerifyApiActive) {
                                     setIsPlacingOrder(true);
                                     try {
-                                      const p114 = products.find(p => p.id === 114);
-                                      const price = calculatePrice(p114?.price || 35, p114);
+                                      const p114 = products.find(p => Number(p.id) === 114);
+                                      const price = calculatePrice(p114?.price ?? 35, p114);
                                       if (userProfile.balance < price) {
                                         alert('অপর্যাপ্ত ব্যালেন্স! দয়া করে রিচার্জ করুন।');
                                         setIsPlacingOrder(false);
@@ -4865,7 +4865,7 @@ Mobile-
                                     }
                                   }
                                 }}
-                                disabled={!nidVerifyNumber.trim() || !nidVerifyDob.trim() || isPlacingOrder || !(products.find(p => p.id === 114)?.isActive ?? true) || globalSettings?.isNidVerifyMaintenance}
+                                disabled={!nidVerifyNumber.trim() || !nidVerifyDob.trim() || isPlacingOrder || !(products.find(p => Number(p.id) === 114)?.isActive ?? true) || globalSettings?.isNidVerifyMaintenance}
                                 className="bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-teal-500/20 whitespace-nowrap"
                               >
                                 {isPlacingOrder ? (
@@ -4873,7 +4873,7 @@ Mobile-
                                 ) : (
                                   <FileText className="w-4 h-4" />
                                 )}
-                                সার্ভার কপি বের করুন (৳{calculatePrice(products.find(p => p.id === 114)?.price || 35, products.find(p => p.id === 114))})
+                                 সার্ভার কপি বের করুন (৳{calculatePrice(products.find(p => Number(p.id) === 114)?.price ?? 35, products.find(p => Number(p.id) === 114))})
                               </button>
                             </div>
                           </div>
@@ -4893,7 +4893,7 @@ Mobile-
                         <p className="text-slate-300 text-xs mt-1">সার্ভারের কাজ চলছে, কিছুক্ষণ পর আবার চেষ্টা করুন।</p>
                       </div>
                     )}
-                    {!(products.find(p => p.id === 115)?.isActive ?? true) && (
+                    {!(products.find(p => Number(p.id) === 115)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
                           <AlertTriangle className="w-6 h-6 text-amber-500" />
@@ -4911,7 +4911,7 @@ Mobile-
                         <p className="text-sm text-slate-500 mt-1">এনআইডি নম্বর দিয়ে সরাসরি TIN নম্বর ও টিন সংক্রান্ত তথ্য যাচাই করুন।</p>
                       </div>
                       <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200 whitespace-nowrap">
-                        ৳{calculatePrice(products.find(p => p.id === 115)?.price || 15, products.find(p => p.id === 115))}
+                        ৳{calculatePrice(products.find(p => Number(p.id) === 115)?.price ?? 50, products.find(p => Number(p.id) === 115))}
                       </span>
                     </div>
                     <div className="p-6 space-y-6">
@@ -5083,7 +5083,7 @@ Mobile-
 
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-slate-100">
                               <p className="text-xs font-bold text-slate-500">
-                                চার্জ কাটা হবে: <span className="text-slate-800">৳{calculatePrice(products.find(p => p.id === 115)?.price || 15, products.find(p => p.id === 115))}</span>
+                                চার্জ কাটা হবে: <span className="text-slate-800">৳{calculatePrice(products.find(p => Number(p.id) === 115)?.price ?? 50, products.find(p => Number(p.id) === 115))}</span>
                               </p>
                               <button
                                 onClick={async () => {
@@ -5096,8 +5096,8 @@ Mobile-
                                   if (globalSettings?.isNidToTinApiActive) {
                                     setIsPlacingOrder(true);
                                     try {
-                                      const p115 = products.find(p => p.id === 115);
-                                      const price = calculatePrice(p115?.price || 15, p115);
+                                      const p115 = products.find(p => Number(p.id) === 115);
+                                      const price = calculatePrice(p115?.price ?? 50, p115);
                                       if (userProfile.balance < price) {
                                         alert('অপর্যাপ্ত ব্যালেন্স! দয়া করে রিচার্জ করুন।');
                                         setIsPlacingOrder(false);
@@ -5157,7 +5157,7 @@ Mobile-
                                     }
                                   }
                                 }}
-                                disabled={!nidToTinNid.trim() || isPlacingOrder || !(products.find(p => p.id === 115)?.isActive ?? true) || globalSettings?.isNidToTinMaintenance}
+                                disabled={!nidToTinNid.trim() || isPlacingOrder || !(products.find(p => Number(p.id) === 115)?.isActive ?? true) || globalSettings?.isNidToTinMaintenance}
                                 className="bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-amber-500/20 whitespace-nowrap"
                               >
                                 {isPlacingOrder ? (
@@ -5165,7 +5165,7 @@ Mobile-
                                 ) : (
                                   <FileSearch className="w-4 h-4" />
                                 )}
-                                TIN চেক করুন (৳{calculatePrice(products.find(p => p.id === 115)?.price || 15, products.find(p => p.id === 115))})
+                                TIN চেক করুন (৳{calculatePrice(products.find(p => Number(p.id) === 115)?.price ?? 50, products.find(p => Number(p.id) === 115))})
                               </button>
                             </div>
                           </div>
@@ -5185,7 +5185,7 @@ Mobile-
                         <p className="text-slate-300 text-xs mt-1">সার্ভারের কাজ চলছে, কিছুক্ষণ পর আবার চেষ্টা করুন।</p>
                       </div>
                     )}
-                    {!(products.find(p => p.id === 116)?.isActive ?? true) && (
+                    {!(products.find(p => Number(p.id) === 116)?.isActive ?? true) && (
                       <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-[2px] z-10 flex flex-col items-center justify-center p-6 text-center">
                         <div className="w-12 h-12 bg-amber-500/20 rounded-full flex items-center justify-center mb-3">
                           <AlertTriangle className="w-6 h-6 text-amber-500" />
@@ -5321,7 +5321,7 @@ Mobile-
 
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2 border-t border-slate-100">
                               <p className="text-sm font-bold text-slate-500">
-                                Wallet deduction: <span className="text-slate-800">৳{calculatePrice(products.find(p => p.id === 116)?.price || 100, products.find(p => p.id === 116))}</span>
+                                Wallet deduction: <span className="text-slate-800">৳{calculatePrice(products.find(p => Number(p.id) === 116)?.price ?? 100, products.find(p => Number(p.id) === 116))}</span>
                               </p>
                               <button
                                 onClick={async () => {
@@ -5334,8 +5334,8 @@ Mobile-
                                   if (globalSettings?.isNagadPinResetApiActive) {
                                     setIsPlacingOrder(true);
                                     try {
-                                      const p116 = products.find(p => p.id === 116);
-                                      const price = calculatePrice(p116?.price || 100, p116);
+                                      const p116 = products.find(p => Number(p.id) === 116);
+                                      const price = calculatePrice(p116?.price ?? 100, p116);
                                       if (userProfile.balance < price) {
                                         alert('অপর্যাপ্ত ব্যালেন্স! দয়া করে রিচার্জ করুন।');
                                         setIsPlacingOrder(false);
@@ -5392,7 +5392,7 @@ Mobile-
                                     }
                                   }
                                 }}
-                                disabled={!nagadPinResetMobile.trim() || isPlacingOrder || !(products.find(p => p.id === 116)?.isActive ?? true) || globalSettings?.isNagadPinResetMaintenance}
+                                disabled={!nagadPinResetMobile.trim() || isPlacingOrder || !(products.find(p => Number(p.id) === 116)?.isActive ?? true) || globalSettings?.isNagadPinResetMaintenance}
                                 className="bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-6 rounded-xl transition-colors flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer shadow-md shadow-orange-500/20 whitespace-nowrap"
                               >
                                 {isPlacingOrder ? (
@@ -6697,8 +6697,8 @@ Mobile-
                       <button onClick={() => setSmartVoterModalOpen(false)} className="flex-1 py-3 bg-slate-100 text-slate-600 rounded-xl font-bold hover:bg-slate-200 transition-all active:scale-95">বাতিল</button>
                       <button 
                         onClick={async () => {
-                          const p105 = products.find(p => p.id === 105);
-                          const price = calculatePrice(p105?.price || 300, p105);
+                          const p105 = products.find(p => Number(p.id) === 105);
+                          const price = calculatePrice(p105?.price ?? 50, p105);
                           if (userProfile.balance < price) {
                             alert('ইনসাফিসিয়েন্ট ব্যালেন্স!');
                             return;
@@ -6712,7 +6712,7 @@ Mobile-
                         disabled={isPlacingOrder || !smartVoterData.name || !smartVoterData.dob}
                         className="flex-1 py-3 bg-teal-600 text-white rounded-xl font-bold hover:bg-teal-700 shadow-lg shadow-teal-500/20 transition-all disabled:opacity-50 active:scale-95"
                       >
-                        {isPlacingOrder ? 'অর্ডার হচ্ছে...' : `অনুসন্ধান করুন (৳${calculatePrice(products.find(p => p.id === 105)?.price || 300, products.find(p => p.id === 105))})`}
+                        {isPlacingOrder ? 'অর্ডার হচ্ছে...' : `অনুসন্ধান করুন (৳${calculatePrice(products.find(p => Number(p.id) === 105)?.price ?? 50, products.find(p => Number(p.id) === 105))})`}
                       </button>
                     </div>
                   </>

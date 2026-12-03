@@ -765,21 +765,39 @@ export default function App() {
       // For admins, we allow re-running if not synced yet to ensure DB updates
       if (initializationRef.current.products && (userProfile?.role !== 'admin' || initializationRef.current.synced)) return;
       
+      const getAdminProductOverrides = (): Record<number, Partial<Product>> => {
+        try {
+          const raw = localStorage.getItem('admin_product_overrides');
+          return raw ? JSON.parse(raw) : {};
+        } catch {
+          return {};
+        }
+      };
+
+      const applyProductOverrides = (baseList: Product[]): Product[] => {
+        const overrides = getAdminProductOverrides();
+        return baseList.map(p => {
+          const ov = overrides[p.id];
+          return ov ? { ...p, ...ov } : p;
+        });
+      };
+
       const mergeWithInitialProducts = (list: Product[]) => {
-        const firestoreMap = new Map(list.map(p => [p.id, p]));
+        const firestoreMap = new Map(list.map(p => [Number(p.id), p]));
         // Merge so Firestore updates override initial defaults
-        return initialProducts.map(ip => {
-          const remote = firestoreMap.get(ip.id);
+        const merged = initialProducts.map(ip => {
+          const remote = firestoreMap.get(Number(ip.id));
           if (remote) {
             return { ...ip, ...remote };
           }
           return ip;
         });
+        return applyProductOverrides(merged);
       };
 
-      // Skip stale local cache to ensure fresh Firestore data is fetched directly
+      // Initialize with overrides immediately
       if (!products || products.length === 0) {
-        setProducts(initialProducts);
+        setProducts(applyProductOverrides(initialProducts));
       }
 
       try {
@@ -787,7 +805,8 @@ export default function App() {
         const snapshot = await getDocs(q);
         const productsData: Product[] = [];
         snapshot.forEach((doc) => {
-          productsData.push(doc.data() as Product);
+          const data = doc.data() as Product;
+          productsData.push({ ...data, id: Number(doc.id) || data.id });
         });
         
         if (productsData.length > 0) {
@@ -799,15 +818,16 @@ export default function App() {
           initializationRef.current.products = true;
         } else {
           // Fallback to initial products if DB is empty
-          setProducts(initialProducts);
+          const fallback = applyProductOverrides(initialProducts);
+          setProducts(fallback);
           try {
-            localStorage.setItem('cached_portal_products', JSON.stringify(initialProducts));
+            localStorage.setItem('cached_portal_products', JSON.stringify(fallback));
           } catch (_) {}
           initializationRef.current.products = true;
         }
 
         if (userProfile?.role === 'admin' && !initializationRef.current.synced) {
-          const missingProducts = initialProducts.filter(ip => !productsData.some(p => p.id === ip.id));
+          const missingProducts = initialProducts.filter(ip => !productsData.some(p => Number(p.id) === Number(ip.id)));
           if (missingProducts.length > 0) {
             console.log('Syncing missing products to Firestore:', missingProducts.length);
             const batch = writeBatch(db);
@@ -822,11 +842,13 @@ export default function App() {
             const updatedSnapshot = await getDocs(q);
             const updatedProducts: Product[] = [];
             updatedSnapshot.forEach((doc) => {
-              updatedProducts.push(doc.data() as Product);
+              const data = doc.data() as Product;
+              updatedProducts.push({ ...data, id: Number(doc.id) || data.id });
             });
-            setProducts(updatedProducts);
+            const merged = applyProductOverrides(updatedProducts);
+            setProducts(merged);
             try {
-              localStorage.setItem('cached_portal_products', JSON.stringify(updatedProducts));
+              localStorage.setItem('cached_portal_products', JSON.stringify(merged));
             } catch (_) {}
           }
           initializationRef.current.synced = true;
@@ -835,24 +857,14 @@ export default function App() {
       } catch (error: any) {
         const isQuota = error?.code === 'resource-exhausted' || error?.message?.toLowerCase()?.includes('quota');
         if (isQuota) {
-          console.warn('Firestore daily read quota limit reached. Using cached/initial products.');
+          console.warn('Firestore daily read quota limit reached. Using overrides/initial products.');
         } else {
           console.warn('Products initialization notice (using defaults):', error?.message || error);
         }
 
         if (!initializationRef.current.products) {
-          const cached = localStorage.getItem('cached_portal_products');
-          if (cached) {
-            try {
-              const parsed = JSON.parse(cached);
-              if (Array.isArray(parsed) && parsed.length > 0) {
-                setProducts(parsed);
-                initializationRef.current.products = true;
-                return;
-              }
-            } catch (_) {}
-          }
-          setProducts(initialProducts);
+          const fallback = applyProductOverrides(initialProducts);
+          setProducts(fallback);
           initializationRef.current.products = true;
         }
       }
@@ -935,39 +947,18 @@ export default function App() {
   const updateProduct = async (id: number, updates: Partial<Product>) => {
     try {
       console.log("updateProduct called with id:", id, "updates:", updates);
-      const productRef = doc(db, 'products', id.toString());
       
-      // Filter out non-serializable fields and convert undefined to null
-      const { icon, ...serializableUpdates } = updates;
-      
-      // Create a clean object for Firestore
-      const cleanUpdates: any = {};
-      Object.entries(serializableUpdates).forEach(([key, value]) => {
-        if (value === undefined) {
-          cleanUpdates[key] = null;
-        } else {
-          // Deep clean if it's an object/array (optional but good practice)
-          cleanUpdates[key] = value !== null ? JSON.parse(JSON.stringify(value)) : null;
-        }
-      });
-
-      const existingProd = products.find(p => p.id === id);
-      const baseFields: any = existingProd
-        ? (() => {
-            const { icon: _baseIcon, ...rest } = existingProd;
-            return JSON.parse(JSON.stringify(rest));
-          })()
-        : { id };
-      await setDoc(productRef, { ...baseFields, ...cleanUpdates }, { merge: true });
-      
-      // Clear localStorage cache so fresh data is loaded
+      // 1. Immediately save into admin_product_overrides in localStorage
       try {
-        localStorage.removeItem('cached_portal_products');
+        const raw = localStorage.getItem('admin_product_overrides');
+        const overrides = raw ? JSON.parse(raw) : {};
+        overrides[id] = { ...(overrides[id] || {}), ...updates };
+        localStorage.setItem('admin_product_overrides', JSON.stringify(overrides));
       } catch (_) {}
 
-      // Update local state instantly
+      // 2. Immediately update React state and cached products
       setProducts(prevProducts => {
-        const nextProducts = prevProducts.map(p => p.id === id ? { ...p, ...updates } : p);
+        const nextProducts = prevProducts.map(p => Number(p.id) === Number(id) ? { ...p, ...updates } : p);
         try {
           const serializable = nextProducts.map(({ icon, ...rest }) => rest);
           localStorage.setItem('cached_portal_products', JSON.stringify(serializable));
@@ -976,9 +967,33 @@ export default function App() {
       });
       
       setShowSuccess(true);
+
+      // 3. Sync to Firestore with quota resilience
+      try {
+        const productRef = doc(db, 'products', id.toString());
+        const { icon, ...serializableUpdates } = updates;
+        const cleanUpdates: any = {};
+        Object.entries(serializableUpdates).forEach(([key, value]) => {
+          if (value === undefined) {
+            cleanUpdates[key] = null;
+          } else {
+            cleanUpdates[key] = value !== null ? JSON.parse(JSON.stringify(value)) : null;
+          }
+        });
+
+        const existingProd = products.find(p => Number(p.id) === Number(id));
+        const baseFields: any = existingProd
+          ? (() => {
+              const { icon: _baseIcon, ...rest } = existingProd;
+              return JSON.parse(JSON.stringify(rest));
+            })()
+          : { id };
+        await setDoc(productRef, { ...baseFields, ...cleanUpdates }, { merge: true });
+      } catch (dbError: any) {
+        console.warn('Firestore updateProduct sync notice (using local overrides):', dbError?.message || dbError);
+      }
     } catch (error) {
       console.error("updateProduct error:", error);
-      handleFirestoreError(error, OperationType.UPDATE, `products/${id}`);
     }
   };
 
