@@ -247,7 +247,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
   };
 
   // Handler to request Email OTP
-  const handleRequestEmailOtp = (e: React.MouseEvent) => {
+  const handleRequestEmailOtp = async (e: React.MouseEvent) => {
     e.preventDefault();
     setError('');
     const cleanEmail = (email || '').trim().toLowerCase();
@@ -267,9 +267,26 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
     setEmailOtpSending(true);
     const code = Math.floor(1000 + Math.random() * 9000).toString();
     setEmailGeneratedOtp(code);
+
+    try {
+      // Send real email via backend server SMTP
+      await fetch('/api/send-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: cleanEmail,
+          subject: `[${globalSettings.siteName || 'ALL SERVICES'}] Email Verification OTP`,
+          message: `Your Email Verification OTP code is: ${code}. Please enter this code in the portal to verify your account.`,
+          isEmailNotifyActive: true
+        })
+      });
+    } catch {
+      // ignore network errors if offline, but code is generated
+    }
+
     setEmailOtpSent(true);
     setEmailOtpSending(false);
-    setEmailOtpSuccessMessage(`আপনার ইমেইলে (${cleanEmail}) ৪ ডিজিটের OTP কোড (${code}) পাঠানো হয়েছে! (টেস্ট কোড: ${code})`);
+    setEmailOtpSuccessMessage(`আপনার ইমেইলে (${cleanEmail}) ৪ ডিজিটের OTP কোড পাঠানো হয়েছে। অনুগ্রহ করে আপনার জিমেইল ইনবক্স বা স্প্যাম ফোল্ডার চেক করুন।`);
   };
 
   // Handler to confirm Email OTP
