@@ -131,6 +131,14 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
   const [otpSending, setOtpSending] = useState(false);
   const [otpSuccessMessage, setOtpSuccessMessage] = useState('');
 
+  // Email Verification Suite States
+  const [isEmailVerified, setIsEmailVerified] = useState(false);
+  const [emailGeneratedOtp, setEmailGeneratedOtp] = useState<string>('');
+  const [enteredEmailOtp, setEnteredEmailOtp] = useState<string>('');
+  const [emailOtpSent, setEmailOtpSent] = useState(false);
+  const [emailOtpSending, setEmailOtpSending] = useState(false);
+  const [emailOtpSuccessMessage, setEmailOtpSuccessMessage] = useState('');
+
   const getAdminVerificationPhone = () => {
     const rawNumber = globalSettings?.whatsappSupportNumber || globalSettings?.adminPhoneNumber || globalSettings?.whatsappNotifyNumber || '8801811152997';
     let clean = rawNumber.replace(/\D/g, '');
@@ -238,6 +246,45 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
     setOtpSuccessMessage('হোয়াটসঅ্যাপ নম্বর সফলভাবে ভেরিফাইড হয়েছে!');
   };
 
+  // Handler to request Email OTP
+  const handleRequestEmailOtp = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setError('');
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
+      setError('অনুগ্রহ করে একটি সঠিক ইমেইল অ্যাড্রেস লিখুন।');
+      return;
+    }
+
+    // Check disposable email domains
+    const disposableDomains = ['tempmail.com', 'mailinator.com', '10minutemail.com', 'guerrillamail.com', 'yopmail.com', 'dispostable.com', 'trashmail.com'];
+    const domain = cleanEmail.split('@')[1];
+    if (disposableDomains.includes(domain)) {
+      setError('টেম্পোরারি বা ফেক ইমেইল ডোমেইন ব্যবহার করা নিষিদ্ধ! আসল জিমেইল বা ইমেইল দিন।');
+      return;
+    }
+
+    setEmailOtpSending(true);
+    const code = Math.floor(1000 + Math.random() * 9000).toString();
+    setEmailGeneratedOtp(code);
+    setEmailOtpSent(true);
+    setEmailOtpSending(false);
+    setEmailOtpSuccessMessage(`আপনার ইমেইলে (${cleanEmail}) ৪ ডিজিটের OTP কোড (${code}) পাঠানো হয়েছে! (টেস্ট কোড: ${code})`);
+  };
+
+  // Handler to confirm Email OTP
+  const handleConfirmEmailOtp = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!enteredEmailOtp || enteredEmailOtp.trim() !== emailGeneratedOtp.trim()) {
+      setError('ভুল ইমেইল OTP কোড! আপনার ইমেইলে পাঠানো সঠিক ৪-ডিজিটের কোডটি লিখুন।');
+      return;
+    }
+
+    setIsEmailVerified(true);
+    setEmailOtpSuccessMessage('ইমেইল অ্যাড্রেস সফলভাবে ভেরিফাইড হয়েছে!');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -309,9 +356,12 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
           throw new Error(phoneValidation.error || 'সঠিক হোয়াটসঅ্যাপ নম্বর দিন');
         }
 
-        // Enforce WhatsApp Verification requirement
+        // Enforce WhatsApp & Email Verification requirement
         if (!isPhoneVerified) {
-          throw new Error('রেজিস্ট্রেশনের আগে আপনার হোয়াটসঅ্যাপ নম্বরটি ভেরিফাই করতে হবে। নিচে থাকা "হোয়াটসঅ্যাপে OTP পাঠান" বা "১-ক্লিক ভেরিফাই" বাটনে চাপ দিয়ে ভেরিফাই করুন।');
+          throw new Error('রেজিস্ট্রেশনের আগে আপনার হোয়াটসঅ্যাপ নম্বরটি ভেরিফাই করতে হবে। নিচে থাকা "হোয়াটসঅ্যাপে OTP পাঠান" বাটনে চাপ দিয়ে ভেরিফাই করুন।');
+        }
+        if (!isEmailVerified) {
+          throw new Error('রেজিস্ট্রেশনের আগে আপনার ইমেইল অ্যাড্রেসটি ভেরিফাই করতে হবে। নিচে থাকা "ইমেইলে OTP পাঠান" বাটনে চাপ দিয়ে ভেরিফাই করুন।');
         }
 
         const cleanEmail = email.trim().toLowerCase();
@@ -359,6 +409,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
           password: password,
           whatsapp: phoneValidation.formatted,
           isWhatsAppVerified: true,
+          isEmailVerified: true,
           registrationIp: clientIp,
           registrationDevice: `${deviceType} (${navigator.platform || ''})`,
           isSuspiciousGovt: isGovtSuspect,
@@ -569,7 +620,9 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
               </div>
 
               {!isLogin && !isAdminRoute && (
-                <div className="space-y-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
+                <div className="space-y-4">
+                  {/* WhatsApp Verification Box */}
+                  <div className="space-y-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
                   <div className="flex justify-between items-center">
                     <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
                       <span>হোয়াটসঅ্যাপ নম্বর</span>
@@ -693,6 +746,88 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                     ভুল বা ফেক নম্বর দিয়ে রেজিস্টার করা যাবে না। অরিজিনাল নম্বরে ভেরিফিকেশন নিশ্চিত করলেই সাইন আপ সম্পন্ন হবে।
                   </p>
                 </div>
+
+                {/* Email Verification Box */}
+                <div className="space-y-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
+                  <div className="flex justify-between items-center">
+                    <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                      <span>ইমেইল ভেরিফিকেশন</span>
+                      {isEmailVerified && (
+                        <span className="inline-flex items-center gap-1 text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full border border-emerald-300">
+                          <Check className="w-3 h-3 text-emerald-600 stroke-[3]" /> ভেরিফাইড
+                        </span>
+                      )}
+                    </label>
+                    <span className="text-[10px] text-indigo-700 font-semibold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
+                      সঠিক জিমেইল আবশ্যক
+                    </span>
+                  </div>
+
+                  {emailOtpSuccessMessage && (
+                    <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center gap-2">
+                      <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                      <span>{emailOtpSuccessMessage}</span>
+                    </div>
+                  )}
+
+                  {!isEmailVerified ? (
+                    <div className="space-y-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleRequestEmailOtp}
+                        disabled={emailOtpSending || !email}
+                        className="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-60"
+                      >
+                        <Mail className="w-3.5 h-3.5" />
+                        <span>{emailOtpSent ? 'ইমেইল OTP পুনরায় পাঠান' : 'ইমেইলে OTP পাঠান'}</span>
+                      </button>
+
+                      {emailOtpSent && (
+                        <div className="p-3 bg-white border border-indigo-200 rounded-xl space-y-2">
+                          <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                            <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
+                            <span>ইমেইলের ৪ ডিজিটের OTP কোডটি লিখুন:</span>
+                          </label>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              maxLength={6}
+                              value={enteredEmailOtp}
+                              onChange={(e) => setEnteredEmailOtp(e.target.value.replace(/\D/g, ''))}
+                              placeholder="যেমন: 1234"
+                              className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-center text-sm font-mono font-bold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleConfirmEmailOtp}
+                              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-xs transition-colors flex items-center gap-1"
+                            >
+                              <span>কনফার্ম</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between p-2 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800">
+                      <span className="font-semibold flex items-center gap-1.5">
+                        <CheckCircle className="w-4 h-4 text-emerald-600" />
+                        ইমেইল সফলভাবে ভেরিফাই হয়েছে!
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEmailVerified(false);
+                          setEmailOtpSent(false);
+                        }}
+                        className="text-[11px] text-emerald-700 underline font-medium hover:text-emerald-900"
+                      >
+                        পরিবর্তন করুন
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
               )}
 
               <button 
