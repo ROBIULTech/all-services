@@ -269,7 +269,7 @@ Assessment Year:` },
   { id: 112, titleBn: 'টিন সার্টিফিকেট (TIN)', titleEn: 'TIN Certificate', category: 'PREMIUM', icon: FileText, iconName: 'FileText', color: 'bg-orange-600', price: 50, isActive: true, defaultData: 'TIN Number:' },
   { id: 113, titleBn: 'NID User Pass Set', titleEn: 'NID User Pass Set', category: 'PREMIUM', icon: Key, iconName: 'Lock', color: 'bg-purple-600', price: 100, isActive: true, defaultData: 'NID Number:\nDOB (YYYY-MM-DD):' },
   { id: 114, titleBn: 'সার্ভার কপি (অফিশিয়াল)', titleEn: 'Server Copy Official', category: 'PREMIUM', icon: FileText, iconName: 'FileText', color: 'bg-teal-600', price: 35, isActive: true, defaultData: 'এনআইডি নম্বর:\nজন্ম তারিখ (YYYY-MM-DD):' },
-  { id: 115, titleBn: 'NID to TIN Checker', titleEn: 'NID to TIN Checker', category: 'PREMIUM', icon: FileSearch, iconName: 'FileSearch', color: 'bg-amber-600', price: 15, isActive: true, defaultData: 'NID Number:' },
+  { id: 115, titleBn: 'NID to TIN Checker', titleEn: 'NID to TIN Checker', category: 'PREMIUM', icon: FileSearch, iconName: 'FileSearch', color: 'bg-amber-600', price: 50, isActive: true, defaultData: 'NID Number:' },
   { id: 116, titleBn: 'নগদ পিন রিসেট', titleEn: 'Nagad PIN Reset', category: 'PREMIUM', icon: Key, iconName: 'Key', color: 'bg-orange-600', price: 100, isActive: true, defaultData: 'Mobile Number:' }
 ];
 
