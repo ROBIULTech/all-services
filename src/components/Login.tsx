@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { LogIn, ShieldCheck, Shield, Mail, Lock, ArrowLeft, Eye, EyeOff, CheckCircle, MessageSquare, Clock, Monitor, Smartphone, Download, Bookmark, AlertCircle, KeyRound, Send, Check } from 'lucide-react';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, auth, db, doc, getDoc, setDoc, serverTimestamp, query, where, collection, getDocs, signInAnonymously } from '../firebase';
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, auth, db, doc, getDoc, setDoc, serverTimestamp, query, where, collection, getDocs, signInAnonymously, sendEmailVerification, signOut } from '../firebase';
 import { motion } from 'motion/react';
 import { Logo } from './Logo';
 import { GlobalSettings } from '../types';
@@ -131,10 +131,8 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
   const [otpSending, setOtpSending] = useState(false);
   const [otpSuccessMessage, setOtpSuccessMessage] = useState('');
 
-  // Email Verification Suite States
+  // Email Verification Suite States (Firebase Auth)
   const [isEmailVerified, setIsEmailVerified] = useState(false);
-  const [emailGeneratedOtp, setEmailGeneratedOtp] = useState<string>('');
-  const [enteredEmailOtp, setEnteredEmailOtp] = useState<string>('');
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailOtpSending, setEmailOtpSending] = useState(false);
   const [emailOtpSuccessMessage, setEmailOtpSuccessMessage] = useState('');
@@ -271,10 +269,11 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
     setOtpSuccessMessage('হোয়াটসঅ্যাপ নম্বর সফলভাবে ভেরিফাইড হয়েছে!');
   };
 
-  // Handler to request Email OTP
+  // Handler to send real Firebase Email Verification link to Gmail
   const handleRequestEmailOtp = async (e: React.MouseEvent) => {
     e.preventDefault();
     setError('');
+    setEmailOtpSuccessMessage('');
     const cleanEmail = (email || '').trim().toLowerCase();
     if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
       setError('অনুগ্রহ করে একটি সঠিক ইমেইল অ্যাড্রেস লিখুন।');
@@ -282,74 +281,144 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
     }
 
     // Check disposable email domains
-    const disposableDomains = ['tempmail.com', 'mailinator.com', '10minutemail.com', 'guerrillamail.com', 'yopmail.com', 'dispostable.com', 'trashmail.com'];
+    const disposableDomains = ['tempmail.com', 'mailinator.com', '10minutemail.com', 'guerrillamail.com', 'yopmail.com', 'dispostable.com', 'trashmail.com', 'temp-mail.org', 'fakeinbox.com'];
     const domain = cleanEmail.split('@')[1];
     if (disposableDomains.includes(domain)) {
       setError('টেম্পোরারি বা ফেক ইমেইল ডোমেইন ব্যবহার করা নিষিদ্ধ! আসল জিমেইল বা ইমেইল দিন।');
       return;
     }
 
-    // Check if email already exists in local cache or Firestore
+    if (!password || password.length < 6) {
+      setError('জিমেইল ভেরিফাই করার আগে উপরের বক্সে কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড লিখুন।');
+      return;
+    }
+
+    setEmailOtpSending(true);
+    let firestoreCheckSucceeded = false;
+    let existsInFirestore = false;
+
+    // 1. Check local cache + Firestore for duplicate email
     try {
       const cached = localStorage.getItem('cached_admin_users');
       if (cached) {
         const usersList = JSON.parse(cached);
-        const foundEmail = usersList.find((u: any) => (u.email || '').toLowerCase() === cleanEmail);
+        const foundEmail = usersList.find((u: any) => (u.email || '').trim().toLowerCase() === cleanEmail);
         if (foundEmail) {
           setError('এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা রয়েছে। অন্য ইমেইল ব্যবহার করুন বা লগইন করুন।');
+          setEmailOtpSending(false);
           return;
         }
       }
 
       const qEmail = query(collection(db, 'users'), where('email', '==', cleanEmail));
       const emailSnap = await getDocs(qEmail);
+      firestoreCheckSucceeded = true;
       if (!emailSnap.empty) {
+        existsInFirestore = true;
+      } else if (email.trim() !== cleanEmail) {
+        const qEmailExact = query(collection(db, 'users'), where('email', '==', email.trim()));
+        const exactSnap = await getDocs(qEmailExact);
+        if (!exactSnap.empty) existsInFirestore = true;
+      }
+
+      if (existsInFirestore) {
         setError('এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা রয়েছে। অন্য ইমেইল ব্যবহার করুন বা লগইন করুন।');
+        setEmailOtpSending(false);
         return;
       }
     } catch (e: any) {
-      if (e.message && e.message.includes('ইতিমধ্যে')) {
+      if (e?.message && e.message.includes('ইতিমধ্যে')) {
         setError(e.message);
+        setEmailOtpSending(false);
         return;
       }
     }
 
-    setEmailOtpSending(true);
-    const code = Math.floor(1000 + Math.random() * 9000).toString();
-    setEmailGeneratedOtp(code);
-
+    // 2. Send verification email directly from Firebase Authentication
     try {
-      // Send real email via backend server SMTP
-      await fetch('/api/send-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          to: cleanEmail,
-          subject: `[${globalSettings.siteName || 'ALL SERVICES'}] Email Verification OTP`,
-          message: `Your Email Verification OTP code is: ${code}. Please enter this code in the portal to verify your account.`,
-          isEmailNotifyActive: true
-        })
-      });
-    } catch {
-      // ignore network errors if offline, but code is generated
-    }
+      if (auth.currentUser && auth.currentUser.email?.toLowerCase() === cleanEmail) {
+        await auth.currentUser.reload();
+        if (auth.currentUser.emailVerified) {
+          if (firestoreCheckSucceeded && !existsInFirestore) {
+            setIsEmailVerified(true);
+            setEmailOtpSuccessMessage('আপনার জিমেইল সফলভাবে ফায়ারবেস দিয়ে ভেরিফাইড হয়েছে!');
+            setEmailOtpSending(false);
+            return;
+          }
+          setError('এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা রয়েছে। অনুগ্রহ করে লগইন করুন।');
+          setEmailOtpSending(false);
+          return;
+        }
+        await sendEmailVerification(auth.currentUser);
+      } else {
+        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        await sendEmailVerification(cred.user);
+      }
 
-    setEmailOtpSent(true);
-    setEmailOtpSending(false);
-    setEmailOtpSuccessMessage(`আপনার ইমেইলে (${cleanEmail}) ৪ ডিজিটের OTP কোড পাঠানো হয়েছে। (টেস্ট কোড: ${code})`);
+      setEmailOtpSent(true);
+      setEmailOtpSuccessMessage(`ফায়ারবেস থেকে আপনার জিমেইলে (${cleanEmail}) একটি ভেরিফিকেশন লিংক পাঠানো হয়েছে! অনুগ্রহ করে আপনার জিমেইল ইনবক্স (বা Spam ফোল্ডার) ওপেন করে লিংকে ক্লিক করুন, এরপর নিচের "ভেরিফিকেশন যাচাই করুন" বাটনে চাপ দিন।`);
+    } catch (err: any) {
+      if (err?.code === 'auth/email-already-in-use') {
+        try {
+          const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+          await cred.user.reload();
+          if (cred.user.emailVerified) {
+            if (firestoreCheckSucceeded && !existsInFirestore) {
+              setIsEmailVerified(true);
+              setEmailOtpSuccessMessage('আপনার জিমেইল সফলভাবে ফায়ারবেস দিয়ে ভেরিফাইড হয়েছে!');
+              setEmailOtpSending(false);
+              return;
+            }
+            await signOut(auth).catch(() => {});
+            setError('এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা রয়েছে! অন্য ইমেইল ব্যবহার করুন বা লগইন করুন।');
+          } else {
+            await sendEmailVerification(cred.user);
+            setEmailOtpSent(true);
+            setEmailOtpSuccessMessage(`ফায়ারবেস থেকে আপনার জিমেইলে (${cleanEmail}) একটি ভেরিফিকেশন লিংক পাঠানো হয়েছে! জিমেইল ইনবক্স/Spam চেক করে লিংকে ক্লিক করুন এবং নিচের "ভেরিফিকেশন যাচাই করুন" বাটনে চাপ দিন।`);
+          }
+        } catch {
+          setError('এই ইমেইল দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট খোলা রয়েছে! অন্য ইমেইল ব্যবহার করুন অথবা লগইন করুন।');
+        }
+      } else if (err?.code === 'auth/operation-not-allowed') {
+        setError('ফায়ারবেস কনসোলে Email/Password সাইন-ইন চালু করা নেই। অনুগ্রহ করে Firebase Console > Authentication > Sign-in method থেকে Email/Password চালু করুন।');
+      } else if (err?.code === 'auth/too-many-requests') {
+        setError('অনেকবার চেষ্টা করা হয়েছে! অনুগ্রহ করে কিছুক্ষণ অপেক্ষা করে আবার চেষ্টা করুন।');
+      } else if (err?.code === 'auth/invalid-email') {
+        setError('সঠিক জিমেইল / ইমেইল অ্যাড্রেস লিখুন।');
+      } else if (err?.code === 'auth/weak-password') {
+        setError('পাসওয়ার্ডটি কমপক্ষে ৬ অক্ষরের হতে হবে।');
+      } else {
+        setError(err?.message || 'ফায়ারবেস থেকে ইমেইল পাঠাতে সমস্যা হয়েছে।');
+      }
+    } finally {
+      setEmailOtpSending(false);
+    }
   };
 
-  // Handler to confirm Email OTP
-  const handleConfirmEmailOtp = (e: React.MouseEvent) => {
+  // Handler to check Firebase Email Verification status after user clicks link in Gmail
+  const handleConfirmEmailOtp = async (e: React.MouseEvent) => {
     e.preventDefault();
     setError('');
-    if (!enteredEmailOtp || enteredEmailOtp.trim() !== emailGeneratedOtp.trim()) {
-      setError('ভুল ইমেইল OTP কোড! আপনার ইমেইলে পাঠানো সঠিক ৪-ডিজিটের কোডটি লিখুন।');
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!auth.currentUser || auth.currentUser.email?.toLowerCase() !== cleanEmail) {
+      setError('প্রথমে "জিমেইলে ভেরিফিকেশন লিংক পাঠান" বাটনে ক্লিক করুন।');
       return;
     }
 
-    setIsEmailVerified(true);
-    setEmailOtpSuccessMessage('ইমেইল অ্যাড্রেস সফলভাবে ভেরিফাইড হয়েছে!');
+    setEmailOtpSending(true);
+    try {
+      await auth.currentUser.reload();
+      if (auth.currentUser.emailVerified) {
+        setIsEmailVerified(true);
+        setEmailOtpSuccessMessage('আপনার জিমেইল সফলভাবে ফায়ারবেস দিয়ে ভেরিফাইড হয়েছে!');
+      } else {
+        setError('আপনার জিমেইলটি এখনো ভেরিফাই হয়নি! অনুগ্রহ করে জিমেইল ইনবক্স বা Spam ফোল্ডারে যাওয়া ফায়ারবেসের লিংকে ক্লিক করুন, তারপর এখানে "ভেরিফিকেশন যাচাই করুন" বাটনে চাপ দিন।');
+      }
+    } catch (err: any) {
+      setError(err?.message || 'ভেরিফিকেশন যাচাই করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।');
+    } finally {
+      setEmailOtpSending(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -428,7 +497,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
           throw new Error('রেজিস্ট্রেশনের আগে আপনার হোয়াটসঅ্যাপ নম্বরটি ভেরিফাই করতে হবে। নিচে থাকা "হোয়াটসঅ্যাপে OTP পাঠান" বাটনে চাপ দিয়ে ভেরিফাই করুন।');
         }
         if (!isEmailVerified) {
-          throw new Error('রেজিস্ট্রেশনের আগে আপনার ইমেইল অ্যাড্রেসটি ভেরিফাই করতে হবে। নিচে থাকা "ইমেইলে OTP পাঠান" বাটনে চাপ দিয়ে ভেরিফাই করুন।');
+          throw new Error('রেজিস্ট্রেশনের আগে আপনার জিমেইলটি ফায়ারবেস দিয়ে ভেরিফাই করতে হবে। নিচে থাকা "জিমেইলে ভেরিফিকেশন লিংক পাঠান" বাটনে চাপ দিয়ে ভেরিফাই করুন।');
         }
 
         const cleanEmail = email.trim().toLowerCase();
@@ -489,7 +558,9 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
         const isGovtSuspect = phoneValidation.isGovtSuspect || false;
 
         // Create a new user profile in Firestore with pending approval
-        const newUserId = doc(collection(db, 'users')).id;
+        const newUserId = (auth.currentUser && auth.currentUser.email?.toLowerCase() === cleanEmail)
+          ? auth.currentUser.uid
+          : doc(collection(db, 'users')).id;
         const shortId = Math.floor(100000 + Math.random() * 900000).toString();
         const newProfile = {
           uid: newUserId,
@@ -515,6 +586,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
 
         // Immediately persist to Firestore so it shows up in Admin Panel "ইউজার অ্যাপ্রুভ" tab!
         await setDoc(doc(db, 'users', newUserId), newProfile);
+        await signOut(auth).catch(() => {});
 
         setPendingProfile(newProfile);
         setShowVerification(true);
@@ -675,8 +747,18 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                   <input
                     type="email"
                     value={email || ''}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-xl pl-10 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
+                    disabled={!isLogin && isEmailVerified}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (!isLogin) {
+                        setIsEmailVerified(false);
+                        setEmailOtpSent(false);
+                        setEmailOtpSuccessMessage('');
+                      }
+                    }}
+                    className={`w-full bg-white border rounded-xl pl-10 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all ${
+                      !isLogin && isEmailVerified ? 'border-emerald-400 bg-emerald-50/30' : 'border-slate-300'
+                    }`}
                     placeholder={isAdminRoute ? "secure.node.admin@gmail.com" : "you@example.com"}
                     required
                   />
@@ -836,11 +918,11 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                   </p>
                 </div>
 
-                {/* Email Verification Box */}
+                {/* Email Verification Box (Firebase Auth) */}
                 <div className="space-y-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
                   <div className="flex justify-between items-center">
                     <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                      <span>ইমেইল ভেরিফিকেশন</span>
+                      <span>ইমেইল ভেরিফিকেশন (ফায়ারবেস)</span>
                       {isEmailVerified && (
                         <span className="inline-flex items-center gap-1 text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full border border-emerald-300">
                           <Check className="w-3 h-3 text-emerald-600 stroke-[3]" /> ভেরিফাইড
@@ -848,13 +930,13 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                       )}
                     </label>
                     <span className="text-[10px] text-indigo-700 font-semibold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
-                      সঠিক জিমেইল আবশ্যক
+                      আসল জিমেইল আবশ্যক
                     </span>
                   </div>
 
                   {emailOtpSuccessMessage && (
-                    <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center gap-2">
-                      <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                    <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-start gap-2">
+                      <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
                       <span>{emailOtpSuccessMessage}</span>
                     </div>
                   )}
@@ -868,32 +950,28 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                         className="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-60"
                       >
                         <Mail className="w-3.5 h-3.5" />
-                        <span>{emailOtpSent ? 'ইমেইল OTP পুনরায় পাঠান' : 'ইমেইলে OTP পাঠান'}</span>
+                        <span>
+                          {emailOtpSending
+                            ? 'পাঠানো হচ্ছে...'
+                            : (emailOtpSent ? 'পুনরায় ভেরিফিকেশন লিংক পাঠান' : 'জিমেইলে ভেরিফিকেশন লিংক পাঠান')}
+                        </span>
                       </button>
 
                       {emailOtpSent && (
-                        <div className="p-3 bg-white border border-indigo-200 rounded-xl space-y-2">
-                          <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                            <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
-                            <span>ইমেইলের ৪ ডিজিটের OTP কোডটি লিখুন:</span>
-                          </label>
-                          <div className="flex gap-2">
-                            <input
-                              type="text"
-                              maxLength={6}
-                              value={enteredEmailOtp}
-                              onChange={(e) => setEnteredEmailOtp(e.target.value.replace(/\D/g, ''))}
-                              placeholder="যেমন: 1234"
-                              className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-center text-sm font-mono font-bold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                            />
-                            <button
-                              type="button"
-                              onClick={handleConfirmEmailOtp}
-                              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg text-xs transition-colors flex items-center gap-1"
-                            >
-                              <span>কনফার্ম</span>
-                            </button>
-                          </div>
+                        <div className="p-3 bg-white border border-indigo-200 rounded-xl space-y-2.5">
+                          <p className="text-xs font-medium text-slate-700 leading-relaxed">
+                            ১. আপনার জিমেইল ইনবক্স (বা Spam ফোল্ডার) খুলে ফায়ারবেসের পাঠানো লিংকটিতে ক্লিক করুন।<br />
+                            ২. লিংকে ক্লিক করার পর নিচের বাটনে চাপ দিয়ে নিশ্চিত করুন:
+                          </p>
+                          <button
+                            type="button"
+                            onClick={handleConfirmEmailOtp}
+                            disabled={emailOtpSending}
+                            className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs transition-colors flex items-center justify-center gap-1.5 disabled:opacity-60"
+                          >
+                            <CheckCircle className="w-4 h-4" />
+                            <span>{emailOtpSending ? 'যাচাই হচ্ছে...' : 'ভেরিফিকেশন যাচাই করুন'}</span>
+                          </button>
                         </div>
                       )}
                     </div>
@@ -901,13 +979,15 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                     <div className="flex items-center justify-between p-2 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800">
                       <span className="font-semibold flex items-center gap-1.5">
                         <CheckCircle className="w-4 h-4 text-emerald-600" />
-                        ইমেইল সফলভাবে ভেরিফাই হয়েছে!
+                        ইমেইল ফায়ারবেস দিয়ে সফলভাবে ভেরিফাইড!
                       </span>
                       <button
                         type="button"
                         onClick={() => {
                           setIsEmailVerified(false);
                           setEmailOtpSent(false);
+                          setEmailOtpSuccessMessage('');
+                          signOut(auth).catch(() => {});
                         }}
                         className="text-[11px] text-emerald-700 underline font-medium hover:text-emerald-900"
                       >
