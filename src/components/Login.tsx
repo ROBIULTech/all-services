@@ -164,7 +164,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
   }, []);
 
   // Handler to request OTP or 1-click verification via WhatsApp
-  const handleRequestOtp = (e?: React.MouseEvent) => {
+  const handleRequestOtp = async (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
     setError('');
     const validation = validateOriginalWhatsApp(
@@ -177,7 +177,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
       return;
     }
 
-    // Check if WhatsApp already exists in local cache
+    // Check if WhatsApp already exists in local cache or Firestore
     try {
       const cached = localStorage.getItem('cached_admin_users');
       if (cached) {
@@ -188,7 +188,19 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
           return;
         }
       }
-    } catch {}
+
+      const qPhone = query(collection(db, 'users'), where('whatsapp', '==', validation.formatted));
+      const phoneSnap = await getDocs(qPhone);
+      if (!phoneSnap.empty) {
+        setError('এই হোয়াটসঅ্যাপ নম্বর দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে! একই নম্বরে দুটি অ্যাকাউন্ট খোলা যাবে না।');
+        return;
+      }
+    } catch (e: any) {
+      if (e.message && e.message.includes('ইতিমধ্যে')) {
+        setError(e.message);
+        return;
+      }
+    }
 
     setOtpSending(true);
 
@@ -277,7 +289,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
       return;
     }
 
-    // Check if email already exists in local cache
+    // Check if email already exists in local cache or Firestore
     try {
       const cached = localStorage.getItem('cached_admin_users');
       if (cached) {
@@ -288,7 +300,19 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
           return;
         }
       }
-    } catch {}
+
+      const qEmail = query(collection(db, 'users'), where('email', '==', cleanEmail));
+      const emailSnap = await getDocs(qEmail);
+      if (!emailSnap.empty) {
+        setError('এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা রয়েছে। অন্য ইমেইল ব্যবহার করুন বা লগইন করুন।');
+        return;
+      }
+    } catch (e: any) {
+      if (e.message && e.message.includes('ইতিমধ্যে')) {
+        setError(e.message);
+        return;
+      }
+    }
 
     setEmailOtpSending(true);
     const code = Math.floor(1000 + Math.random() * 9000).toString();
