@@ -177,6 +177,19 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
       return;
     }
 
+    // Check if WhatsApp already exists in local cache
+    try {
+      const cached = localStorage.getItem('cached_admin_users');
+      if (cached) {
+        const usersList = JSON.parse(cached);
+        const foundPhone = usersList.find((u: any) => (u.whatsapp || '').replace(/\D/g, '') === validation.formatted.replace(/\D/g, ''));
+        if (foundPhone) {
+          setError('এই হোয়াটসঅ্যাপ নম্বর দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে! একই নম্বরে দুটি অ্যাকাউন্ট খোলা যাবে না।');
+          return;
+        }
+      }
+    } catch {}
+
     setOtpSending(true);
 
     // Generate 4-digit secure OTP code
@@ -263,6 +276,19 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
       setError('টেম্পোরারি বা ফেক ইমেইল ডোমেইন ব্যবহার করা নিষিদ্ধ! আসল জিমেইল বা ইমেইল দিন।');
       return;
     }
+
+    // Check if email already exists in local cache
+    try {
+      const cached = localStorage.getItem('cached_admin_users');
+      if (cached) {
+        const usersList = JSON.parse(cached);
+        const foundEmail = usersList.find((u: any) => (u.email || '').toLowerCase() === cleanEmail);
+        if (foundEmail) {
+          setError('এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা রয়েছে। অন্য ইমেইল ব্যবহার করুন বা লগইন করুন।');
+          return;
+        }
+      }
+    } catch {}
 
     setEmailOtpSending(true);
     const code = Math.floor(1000 + Math.random() * 9000).toString();
