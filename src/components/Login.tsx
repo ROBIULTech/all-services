@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { LogIn, ShieldCheck, Shield, Mail, Lock, ArrowLeft, Eye, EyeOff, CheckCircle, MessageSquare, Clock, Monitor, Smartphone, Download, Bookmark, AlertCircle, KeyRound, Send, Check } from 'lucide-react';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, auth, db, doc, getDoc, setDoc, serverTimestamp, query, where, collection, getDocs, signInAnonymously, sendEmailVerification, applyActionCode, signOut } from '../firebase';
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, auth, db, doc, getDoc, setDoc, serverTimestamp, query, where, collection, getDocs, signInAnonymously, sendEmailVerification, applyActionCode, RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult, signOut } from '../firebase';
 import { motion } from 'motion/react';
 import { Logo } from './Logo';
 import { GlobalSettings } from '../types';
@@ -123,16 +123,19 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
   const [pendingProfile, setPendingProfile] = useState<any>(null);
   const [showPassword, setShowPassword] = useState(false);
 
-  // WhatsApp Verification Suite States
+  // Phone / WhatsApp Verification Suite States (Firebase Phone Auth)
   const [isPhoneVerified, setIsPhoneVerified] = useState(false);
-  const [generatedOtp, setGeneratedOtp] = useState<string>('');
+  const [phoneConfirmationResult, setPhoneConfirmationResult] = useState<ConfirmationResult | null>(null);
   const [enteredOtp, setEnteredOtp] = useState<string>('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpSending, setOtpSending] = useState(false);
   const [otpSuccessMessage, setOtpSuccessMessage] = useState('');
+  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
+  const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Email Verification Suite States (Firebase Auth)
   const [isEmailVerified, setIsEmailVerified] = useState(false);
+  const [verifiedEmailUid, setVerifiedEmailUid] = useState<string>('');
   const [emailOtpSent, setEmailOtpSent] = useState(false);
   const [emailOtpSending, setEmailOtpSending] = useState(false);
   const [emailOtpSuccessMessage, setEmailOtpSuccessMessage] = useState('');
@@ -175,6 +178,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
           await currentUser.reload();
           if (currentUser.emailVerified && !cancelled) {
             await currentUser.getIdToken(true).catch(() => {});
+            setVerifiedEmailUid(currentUser.uid);
             setIsEmailVerified(true);
             setError('');
             setEmailOtpSuccessMessage('আপনার জিমেইল সফলভাবে ফায়ারবেস দিয়ে ভেরিফাইড হয়েছে!');
@@ -197,28 +201,65 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
     };
   }, [isLogin, emailOtpSent, isEmailVerified, email]);
 
-  // Handler to request OTP or 1-click verification via WhatsApp
+  useEffect(() => {
+    return () => {
+      if (recaptchaVerifierRef.current) {
+        try {
+          recaptchaVerifierRef.current.clear();
+        } catch {
+          // ignore cleanup error
+        }
+        recaptchaVerifierRef.current = null;
+      }
+    };
+  }, []);
+
+  // Convert local BD / international phone number to E.164 format required by Firebase Phone Auth
+  const toE164Phone = (formattedPhone: string): string => {
+    const trimmed = (formattedPhone || '').trim();
+    if (trimmed.startsWith('+')) {
+      return '+' + trimmed.replace(/\D/g, '');
+    }
+    const digits = trimmed.replace(/\D/g, '');
+    if (digits.length === 11 && digits.startsWith('01')) {
+      return `+88${digits}`;
+    }
+    if (digits.length === 13 && digits.startsWith('8801')) {
+      return `+${digits}`;
+    }
+    return `+${digits}`;
+  };
+
+  // Handler to send real SMS OTP via Firebase Phone Authentication
   const handleRequestOtp = async (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
     setError('');
+    setOtpSuccessMessage('');
+
     const validation = validateOriginalWhatsApp(
       whatsapp,
       globalSettings.blacklistedNumbers || [],
       globalSettings.blockGovtSeries !== false
     );
     if (!validation.isValid) {
-      setError(validation.error || 'সঠিক হোয়াটসঅ্যাপ নম্বর দিন');
+      setError(validation.error || 'সঠিক ফোন / হোয়াটসঅ্যাপ নম্বর দিন');
       return;
     }
 
-    // Check if WhatsApp already exists in local cache or Firestore
+    const e164Phone = toE164Phone(validation.formatted);
+
+    // Check if phone number already exists in local cache or Firestore
     try {
+      const targetDigits = validation.formatted.replace(/\D/g, '');
       const cached = localStorage.getItem('cached_admin_users');
       if (cached) {
         const usersList = JSON.parse(cached);
-        const foundPhone = usersList.find((u: any) => (u.whatsapp || '').replace(/\D/g, '') === validation.formatted.replace(/\D/g, ''));
+        const foundPhone = usersList.find((u: any) => {
+          const d = (u.whatsapp || '').replace(/\D/g, '');
+          return d && (d === targetDigits || d === e164Phone.replace(/\D/g, '') || d.endsWith(targetDigits));
+        });
         if (foundPhone) {
-          setError('এই হোয়াটসঅ্যাপ নম্বর দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে! একই নম্বরে দুটি অ্যাকাউন্ট খোলা যাবে না।');
+          setError('এই নম্বরটি দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে! একই নম্বরে দুটি অ্যাকাউন্ট খোলা যাবে না।');
           return;
         }
       }
@@ -226,83 +267,103 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
       const qPhone = query(collection(db, 'users'), where('whatsapp', '==', validation.formatted));
       const phoneSnap = await getDocs(qPhone);
       if (!phoneSnap.empty) {
-        setError('এই হোয়াটসঅ্যাপ নম্বর দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে! একই নম্বরে দুটি অ্যাকাউন্ট খোলা যাবে না।');
+        setError('এই নম্বরটি দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে! একই নম্বরে দুটি অ্যাকাউন্ট খোলা যাবে না।');
         return;
       }
-    } catch (e: any) {
-      if (e.message && e.message.includes('ইতিমধ্যে')) {
-        setError(e.message);
+    } catch (err: any) {
+      if (err?.message && err.message.includes('ইতিমধ্যে')) {
+        setError(err.message);
         return;
       }
     }
 
     setOtpSending(true);
-
-    // Generate 4-digit secure OTP code
-    const code = Math.floor(1000 + Math.random() * 9000).toString();
-    setGeneratedOtp(code);
-    setOtpSent(true);
-
-    // Clean user phone
-    let userPhone = validation.formatted.replace(/\D/g, '');
-    if (userPhone.length === 11 && userPhone.startsWith('0')) {
-      userPhone = '88' + userPhone;
-    }
-
-    // Direct WhatsApp send message
-    const waText = `[${globalSettings.siteName || 'ALL SERVICES'}] আপনার হোয়াটসঅ্যাপ ভেরিফিকেশন OTP কোড: ${code}\nনম্বর: ${validation.formatted}`;
-    const waUrl = `https://wa.me/${userPhone}?text=${encodeURIComponent(waText)}`;
-
-    // Open WhatsApp tab to deliver OTP code
     try {
-      window.open(waUrl, '_blank');
-    } catch {
-      // Fallback if popup blocked
-    }
+      if (recaptchaVerifierRef.current) {
+        try {
+          recaptchaVerifierRef.current.clear();
+        } catch {
+          // ignore
+        }
+        recaptchaVerifierRef.current = null;
+      }
+      if (recaptchaContainerRef.current) {
+        recaptchaContainerRef.current.innerHTML = '';
+      }
 
-    setOtpSending(false);
-    setOtpSuccessMessage(`আপনার হোয়াটসঅ্যাপে ৪ ডিজিটের OTP কোড (${code}) পাঠানো হয়েছে!`);
+      const verifier = new RecaptchaVerifier(auth, 'firebase-recaptcha-container', {
+        size: 'invisible',
+      });
+      recaptchaVerifierRef.current = verifier;
+
+      const confirmation = await signInWithPhoneNumber(auth, e164Phone, verifier);
+      setPhoneConfirmationResult(confirmation);
+      setOtpSent(true);
+      setEnteredOtp('');
+      setOtpSuccessMessage(`ফায়ারবেস থেকে আপনার নম্বরে (${e164Phone}) ভেরিফিকেশন SMS কোড পাঠানো হয়েছে! মোবাইলে আসা কোডটি নিচের বক্সে লিখে কনফার্ম করুন।`);
+    } catch (err: any) {
+      if (recaptchaVerifierRef.current) {
+        try {
+          recaptchaVerifierRef.current.clear();
+        } catch {
+          // ignore
+        }
+        recaptchaVerifierRef.current = null;
+      }
+      if (recaptchaContainerRef.current) {
+        recaptchaContainerRef.current.innerHTML = '';
+      }
+
+      if (err?.code === 'auth/unauthorized-domain') {
+        setError(`ফায়ারবেস কনসোলের Authentication > Settings > Authorized domains এ এই ডোমেইনটি (${window.location.hostname}) অ্যাড করুন।`);
+      } else if (err?.code === 'auth/billing-not-enabled') {
+        setError('ফায়ারবেস প্রজেক্টে আসল SMS পাঠাতে Firebase Console-এ Blaze প্ল্যান চালু করতে হবে (অথবা টেস্ট নম্বর ব্যবহার করুন)।');
+      } else if (err?.code === 'auth/operation-not-allowed') {
+        setError('ফায়ারবেস কনসোলে Phone Authentication সঠিকভাবে চালু নেই বা এই দেশের SMS রিজিওন ব্লক করা আছে।');
+      } else if (err?.code === 'auth/too-many-requests' || err?.code === 'auth/quota-exceeded') {
+        setError('অনেকবার SMS পাঠানো হয়েছে বা দৈনিক লিমিট শেষ হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন।');
+      } else if (err?.code === 'auth/invalid-phone-number') {
+        setError('ফোন নম্বরটি সঠিক ফরম্যাটে নেই (উদাহরণ: 017XXXXXXXX বা +88017XXXXXXXX)।');
+      } else if (err?.code === 'auth/captcha-check-failed') {
+        setError('reCAPTCHA যাচাই সম্পন্ন হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।');
+      } else {
+        setError(err?.message || 'ফায়ারবেস থেকে ফোনে SMS কোড পাঠাতে সমস্যা হয়েছে।');
+      }
+    } finally {
+      setOtpSending(false);
+    }
   };
 
-  // Handler for 1-Click WhatsApp Instant Verification to Admin
-  const handleInstantWhatsAppVerify = (e: React.MouseEvent) => {
+  // Handler to confirm entered Firebase SMS OTP
+  const handleConfirmOtp = async (e: React.MouseEvent) => {
     e.preventDefault();
     setError('');
-    const validation = validateOriginalWhatsApp(
-      whatsapp,
-      globalSettings.blacklistedNumbers || [],
-      globalSettings.blockGovtSeries !== false
-    );
-    if (!validation.isValid) {
-      setError(validation.error || 'সঠিক হোয়াটসঅ্যাপ নম্বর দিন');
+    const code = (enteredOtp || '').trim();
+    if (!phoneConfirmationResult) {
+      setError('প্রথমে "ফায়ারবেস দিয়ে SMS OTP পাঠান" বাটনে ক্লিক করে কোড নিন।');
+      return;
+    }
+    if (!code || code.length < 4) {
+      setError('আপনার ফোনে আসা ৬ ডিজিটের ভেরিফিকেশন SMS কোডটি লিখুন।');
       return;
     }
 
-    const verifyCode = Math.floor(100000 + Math.random() * 900000).toString();
-    const waMsg = `Hello Admin, I am verifying my WhatsApp number (${validation.formatted}) for registration. Verification Code: WA-${verifyCode}`;
-    const waUrl = `https://wa.me/${getAdminVerificationPhone()}?text=${encodeURIComponent(waMsg)}`;
-
+    setOtpSending(true);
     try {
-      window.open(waUrl, '_blank');
-    } catch {
-      // ignore
+      await phoneConfirmationResult.confirm(code);
+      setIsPhoneVerified(true);
+      setOtpSuccessMessage('আপনার ফোন নম্বর ফায়ারবেস SMS OTP দিয়ে সফলভাবে ভেরিফাইড হয়েছে!');
+    } catch (err: any) {
+      if (err?.code === 'auth/invalid-verification-code') {
+        setError('ভুল OTP কোড! আপনার ফোনে আসা সঠিক ৬ ডিজিটের ফায়ারবেস কোডটি লিখুন।');
+      } else if (err?.code === 'auth/code-expired') {
+        setError('OTP কোডটির মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে পুনরায় SMS OTP পাঠান।');
+      } else {
+        setError(err?.message || 'ফোন ভেরিফিকেশন সম্পন্ন করা যায়নি। আবার চেষ্টা করুন।');
+      }
+    } finally {
+      setOtpSending(false);
     }
-
-    setIsPhoneVerified(true);
-    setOtpSuccessMessage('হোয়াটসঅ্যাপ সফলভাবে ভেরিফাই হয়েছে!');
-  };
-
-  // Handler to confirm entered OTP
-  const handleConfirmOtp = (e: React.MouseEvent) => {
-    e.preventDefault();
-    setError('');
-    if (!enteredOtp || enteredOtp.trim() !== generatedOtp.trim()) {
-      setError('ভুল OTP কোড! আপনার হোয়াটসঅ্যাপে পাঠানো সঠিক ৪-ডিজিটের কোডটি লিখুন।');
-      return;
-    }
-
-    setIsPhoneVerified(true);
-    setOtpSuccessMessage('হোয়াটসঅ্যাপ নম্বর সফলভাবে ভেরিফাইড হয়েছে!');
   };
 
   // Handler to send real Firebase Email Verification link to Gmail
@@ -376,6 +437,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
         await auth.currentUser.reload();
         if (auth.currentUser.emailVerified) {
           if (firestoreCheckSucceeded && !existsInFirestore) {
+            setVerifiedEmailUid(auth.currentUser.uid);
             setIsEmailVerified(true);
             setEmailOtpSuccessMessage('আপনার জিমেইল সফলভাবে ফায়ারবেস দিয়ে ভেরিফাইড হয়েছে!');
             setEmailOtpSending(false);
@@ -400,6 +462,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
           await cred.user.reload();
           if (cred.user.emailVerified) {
             if (firestoreCheckSucceeded && !existsInFirestore) {
+              setVerifiedEmailUid(cred.user.uid);
               setIsEmailVerified(true);
               setEmailOtpSuccessMessage('আপনার জিমেইল সফলভাবে ফায়ারবেস দিয়ে ভেরিফাইড হয়েছে!');
               setEmailOtpSending(false);
@@ -509,6 +572,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
       await currentUser.getIdToken(true).catch(() => {});
 
       if (currentUser.emailVerified) {
+        setVerifiedEmailUid(currentUser.uid);
         setIsEmailVerified(true);
         setEmailOtpSuccessMessage('আপনার জিমেইল সফলভাবে ফায়ারবেস দিয়ে ভেরিফাইড হয়েছে!');
       } else {
@@ -595,9 +659,9 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
           throw new Error(phoneValidation.error || 'সঠিক হোয়াটসঅ্যাপ নম্বর দিন');
         }
 
-        // Enforce WhatsApp & Email Verification requirement
+        // Enforce Phone & Email Verification requirement
         if (!isPhoneVerified) {
-          throw new Error('রেজিস্ট্রেশনের আগে আপনার হোয়াটসঅ্যাপ নম্বরটি ভেরিফাই করতে হবে। নিচে থাকা "হোয়াটসঅ্যাপে OTP পাঠান" বাটনে চাপ দিয়ে ভেরিফাই করুন।');
+          throw new Error('রেজিস্ট্রেশনের আগে আপনার ফোন নম্বরটি ফায়ারবেস SMS OTP দিয়ে ভেরিফাই করতে হবে।');
         }
         if (!isEmailVerified) {
           throw new Error('রেজিস্ট্রেশনের আগে আপনার জিমেইলটি ফায়ারবেস দিয়ে ভেরিফাই করতে হবে। নিচে থাকা "জিমেইলে ভেরিফিকেশন লিংক পাঠান" বাটনে চাপ দিয়ে ভেরিফাই করুন।');
@@ -661,9 +725,10 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
         const isGovtSuspect = phoneValidation.isGovtSuspect || false;
 
         // Create a new user profile in Firestore with pending approval
-        const newUserId = (auth.currentUser && auth.currentUser.email?.toLowerCase() === cleanEmail)
-          ? auth.currentUser.uid
-          : doc(collection(db, 'users')).id;
+        const newUserId = verifiedEmailUid
+          || ((auth.currentUser && auth.currentUser.email?.toLowerCase() === cleanEmail)
+            ? auth.currentUser.uid
+            : doc(collection(db, 'users')).id);
         const shortId = Math.floor(100000 + Math.random() * 900000).toString();
         const newProfile = {
           uid: newUserId,
@@ -895,11 +960,11 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
 
               {!isLogin && !isAdminRoute && (
                 <div className="space-y-4">
-                  {/* WhatsApp Verification Box */}
+                  {/* Phone / WhatsApp Verification Box (Firebase Phone Auth) */}
                   <div className="space-y-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
                   <div className="flex justify-between items-center">
                     <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                      <span>হোয়াটসঅ্যাপ নম্বর</span>
+                      <span>হোয়াটসঅ্যাপ / ফোন নম্বর (ফায়ারবেস SMS)</span>
                       {isPhoneVerified && (
                         <span className="inline-flex items-center gap-1 text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full border border-emerald-300">
                           <Check className="w-3 h-3 text-emerald-600 stroke-[3]" /> ভেরিফাইড
@@ -907,7 +972,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                       )}
                     </label>
                     <span className="text-[10px] text-amber-700 font-semibold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                      অরিজিনাল নম্বর আবশ্যক
+                      আসল নম্বর আবশ্যক
                     </span>
                   </div>
 
@@ -925,6 +990,8 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                         setWhatsapp(e.target.value);
                         setIsPhoneVerified(false);
                         setOtpSent(false);
+                        setPhoneConfirmationResult(null);
+                        setEnteredOtp('');
                         setOtpSuccessMessage('');
                       }}
                       className={`w-full bg-white border rounded-xl pl-10 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all ${
@@ -935,44 +1002,39 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                     />
                   </div>
 
+                  {/* Invisible reCAPTCHA container for Firebase Phone Auth */}
+                  <div id="firebase-recaptcha-container" ref={recaptchaContainerRef} />
+
                   {otpSuccessMessage && (
-                    <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center gap-2">
-                      <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                    <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-start gap-2">
+                      <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
                       <span>{otpSuccessMessage}</span>
                     </div>
                   )}
 
-                  {/* Verification Actions (OTP + 1-Click Verification) */}
+                  {/* Firebase SMS OTP Verification Actions */}
                   {!isPhoneVerified ? (
                     <div className="space-y-2 pt-1">
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={handleRequestOtp}
-                          disabled={otpSending || !whatsapp}
-                          className="py-2.5 px-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-60"
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          <span>{otpSent ? 'OTP পুনরায় পাঠান' : 'হোয়াটসঅ্যাপে OTP পাঠান'}</span>
-                        </button>
+                      <button
+                        type="button"
+                        onClick={handleRequestOtp}
+                        disabled={otpSending || !whatsapp}
+                        className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-60"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>
+                          {otpSending
+                            ? 'পাঠানো হচ্ছে...'
+                            : (otpSent ? 'পুনরায় SMS OTP পাঠান' : 'ফায়ারবেস দিয়ে SMS OTP পাঠান')}
+                        </span>
+                      </button>
 
-                        <button
-                          type="button"
-                          onClick={handleInstantWhatsAppVerify}
-                          disabled={!whatsapp}
-                          className="py-2.5 px-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-60"
-                        >
-                          <MessageSquare className="w-3.5 h-3.5" />
-                          <span>১-ক্লিক ভেরিফাই</span>
-                        </button>
-                      </div>
-
-                      {/* OTP Code Entry input field when OTP is requested */}
+                      {/* 6-digit SMS OTP Code Entry input field */}
                       {otpSent && (
                         <div className="p-3 bg-white border border-emerald-200 rounded-xl space-y-2">
                           <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                             <KeyRound className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>৪ ডিজিটের OTP কোডটি লিখুন:</span>
+                            <span>ফায়ারবেস থেকে আসা ৬ ডিজিটের SMS কোডটি লিখুন:</span>
                           </label>
                           <div className="flex gap-2">
                             <input
@@ -980,19 +1042,20 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                               maxLength={6}
                               value={enteredOtp}
                               onChange={(e) => setEnteredOtp(e.target.value.replace(/\D/g, ''))}
-                              placeholder="যেমন: 4589"
+                              placeholder="যেমন: 123456"
                               className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-center text-sm font-mono font-bold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                             />
                             <button
                               type="button"
                               onClick={handleConfirmOtp}
-                              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs transition-colors flex items-center gap-1"
+                              disabled={otpSending}
+                              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs transition-colors flex items-center gap-1 disabled:opacity-60"
                             >
-                              <span>কনফার্ম</span>
+                              <span>{otpSending ? 'যাচাই...' : 'কনফার্ম'}</span>
                             </button>
                           </div>
                           <p className="text-[10px] text-slate-500">
-                            হোয়াটসঅ্যাপে পাঠানো ৪ সংখ্যার কোড দিয়ে কনফার্ম করুন।
+                            আপনার মোবাইল নম্বরে ফায়ারবেস থেকে পাঠানো ৬ সংখ্যার SMS কোড দিয়ে কনফার্ম করুন।
                           </p>
                         </div>
                       )}
@@ -1001,13 +1064,16 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                     <div className="flex items-center justify-between p-2 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800">
                       <span className="font-semibold flex items-center gap-1.5">
                         <CheckCircle className="w-4 h-4 text-emerald-600" />
-                        নম্বর সফলভাবে ভেরিফাই হয়েছে!
+                        নম্বর ফায়ারবেস SMS দিয়ে ভেরিফাইড!
                       </span>
                       <button
                         type="button"
                         onClick={() => {
                           setIsPhoneVerified(false);
                           setOtpSent(false);
+                          setPhoneConfirmationResult(null);
+                          setEnteredOtp('');
+                          setOtpSuccessMessage('');
                         }}
                         className="text-[11px] text-emerald-700 underline font-medium hover:text-emerald-900"
                       >
@@ -1017,7 +1083,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                   )}
 
                   <p className="text-[11px] text-slate-500 leading-tight">
-                    ভুল বা ফেক নম্বর দিয়ে রেজিস্টার করা যাবে না। অরিজিনাল নম্বরে ভেরিফিকেশন নিশ্চিত করলেই সাইন আপ সম্পন্ন হবে।
+                    ভুল বা ফেক নম্বর দিয়ে রেজিস্টার করা যাবে না। ফায়ারবেস SMS ভেরিফিকেশন সম্পন্ন করলেই সাইন আপ হবে।
                   </p>
                 </div>
 

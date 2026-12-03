@@ -641,37 +641,83 @@ export default function App() {
 
   // 3. User Profile Real-time Sync (Crucial for Balance updates)
   useEffect(() => {
-    // Current user UID can come from Firebase Auth or Demo session
-    const currentUid = user?.uid || userProfile?.uid;
-    if (!currentUid) return;
+    // Prefer userProfile.uid (matches Firestore profile even when Firebase Auth session differs), fallback to user.uid
+    const currentUid = userProfile?.uid || user?.uid;
+    const currentEmail = (userProfile?.email || user?.email || '').trim().toLowerCase();
+    if (!currentUid && !currentEmail) return;
 
-    console.log('Starting profile listener for:', currentUid);
-    const userRef = doc(db, 'users', currentUid);
-    const unsubscribeProfile = onSnapshot(userRef, (docSnap) => {
-      if (docSnap.exists()) {
-        const data = docSnap.data() as UserProfile;
-        console.log('Profile updated from Firestore:', data.balance);
-        setUserProfile(prev => {
-          // Only update if balance or basic info changed to avoid unnecessary re-renders
-          if (prev?.balance !== data.balance || prev?.isPremium !== data.isPremium || prev?.isBlocked !== data.isBlocked || prev?.isVerified !== data.isVerified) {
-             return data;
-          }
-          return prev;
-        });
-        
-        // Sync back to demo session if used
+    const applyLatestProfile = (data: UserProfile, docId?: string) => {
+      const normalizedData: UserProfile = {
+        ...data,
+        uid: data.uid || docId || currentUid || '',
+        balance: Number(data.balance ?? 0),
+      };
+      setUserProfile(prev => {
+        if (
+          !prev ||
+          Number(prev.balance ?? 0) !== Number(normalizedData.balance ?? 0) ||
+          prev.isPremium !== normalizedData.isPremium ||
+          prev.isBlocked !== normalizedData.isBlocked ||
+          prev.isVerified !== normalizedData.isVerified ||
+          prev.isApproved !== normalizedData.isApproved ||
+          prev.role !== normalizedData.role
+        ) {
+          return normalizedData;
+        }
+        return prev;
+      });
+
+      try {
         const demoSession = localStorage.getItem('demo_session');
         if (demoSession) {
           const session = JSON.parse(demoSession);
-          localStorage.setItem('demo_session', JSON.stringify({ ...session, profile: data }));
+          localStorage.setItem('demo_session', JSON.stringify({ ...session, profile: normalizedData }));
         }
-      }
-    }, (error) => {
-      console.warn('Profile listener error:', error);
-    });
+      } catch (_) {}
+    };
 
-    return () => unsubscribeProfile();
-  }, [user?.uid, userProfile?.uid]);
+    let fallbackUnsub: (() => void) | null = null;
+    let primaryUnsub: (() => void) | null = null;
+
+    const attachFallbackListener = () => {
+      if (fallbackUnsub || !currentEmail) return;
+      const qFallback = query(collection(db, 'users'), where('email', '==', currentEmail), limit(1));
+      fallbackUnsub = onSnapshot(qFallback, (snap) => {
+        if (!snap.empty) {
+          const docSnap = snap.docs[0];
+          applyLatestProfile(docSnap.data() as UserProfile, docSnap.id);
+        }
+      }, (err) => {
+        console.warn('Fallback profile listener error:', err);
+      });
+    };
+
+    if (currentUid) {
+      const userRef = doc(db, 'users', currentUid);
+      primaryUnsub = onSnapshot(userRef, (docSnap) => {
+        if (docSnap.exists()) {
+          applyLatestProfile(docSnap.data() as UserProfile, docSnap.id);
+        } else {
+          attachFallbackListener();
+        }
+      }, (error: any) => {
+        const isQuota = error?.code === 'resource-exhausted' || String(error?.message || '').toLowerCase().includes('quota');
+        if (isQuota) {
+          console.warn('Profile listener quota notice (using cached session):', error?.message || error);
+          return;
+        }
+        console.warn('Profile listener error:', error);
+        attachFallbackListener();
+      });
+    } else {
+      attachFallbackListener();
+    }
+
+    return () => {
+      if (primaryUnsub) primaryUnsub();
+      if (fallbackUnsub) fallbackUnsub();
+    };
+  }, [user?.uid, userProfile?.uid, userProfile?.email]);
 
   useEffect(() => {
     const bootstrapAdmin = async () => {
@@ -909,7 +955,14 @@ export default function App() {
         limit(100)
       );
       const usersSnap = await getDocs(qUsers);
-      const usersData = usersSnap.docs.map(doc => doc.data() as UserProfile);
+      const usersData = usersSnap.docs.map(d => {
+        const raw = d.data() as UserProfile;
+        return {
+          ...raw,
+          uid: raw.uid || d.id,
+          balance: Number(raw.balance ?? 0),
+        } as UserProfile;
+      });
       setAllUsers(usersData);
       try {
         localStorage.setItem('cached_admin_users', JSON.stringify(usersData));
@@ -1397,12 +1450,48 @@ export default function App() {
   };
 
   const updateUserBalance = async (uid: string, newBalance: number) => {
+    const numericBalance = Number(newBalance);
+    if (!Number.isFinite(numericBalance)) {
+      console.warn('Invalid balance amount:', newBalance);
+      return;
+    }
+
+    // Update local state and caches immediately so UI reflects balance even under read-quota limits
+    setAllUsers(prev => {
+      const next = prev.map(u => u.uid === uid ? { ...u, balance: numericBalance } : u);
+      try {
+        localStorage.setItem('cached_admin_users', JSON.stringify(next));
+      } catch (_) {}
+      return next;
+    });
+
+    if (userProfile?.uid === uid) {
+      setUserProfile(prev => {
+        const updated = prev ? { ...prev, balance: numericBalance } : prev;
+        try {
+          const demoSession = localStorage.getItem('demo_session');
+          if (demoSession && updated) {
+            const session = JSON.parse(demoSession);
+            localStorage.setItem('demo_session', JSON.stringify({ ...session, profile: updated }));
+          }
+        } catch (_) {}
+        return updated;
+      });
+    }
+
     try {
-      const userRef = doc(db, 'users', uid);
-      await setDoc(userRef, { balance: newBalance }, { merge: true });
+      // Direct merge write without consuming an extra getDoc read quota unit
+      const targetRef = doc(db, 'users', uid);
+      await setDoc(targetRef, { balance: numericBalance }, { merge: true });
       setShowSuccess(true);
-    } catch (error) {
-      console.error('Error updating balance:', error);
+    } catch (error: any) {
+      const isQuota = error?.code === 'resource-exhausted' || String(error?.message || '').toLowerCase().includes('quota');
+      if (isQuota) {
+        console.warn('Firestore quota limit reached during balance update; saved locally:', error?.message || error);
+        setShowSuccess(true);
+        return;
+      }
+      console.warn('Error updating balance:', error);
     }
   };
 

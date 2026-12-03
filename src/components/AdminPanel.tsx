@@ -95,7 +95,7 @@ import {
   mergeRateAlerts
 } from '../utils/rateGuard';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { db, doc, setDoc, deleteDoc, Timestamp, updateDoc, getDoc, collection, onSnapshot, serverTimestamp, getDocs, auth, storage, ref, uploadBytesResumable, getDownloadURL } from '../firebase';
+import { db, doc, setDoc, deleteDoc, Timestamp, updateDoc, getDoc, collection, query, where, limit, onSnapshot, serverTimestamp, getDocs, auth, storage, ref, uploadBytesResumable, getDownloadURL } from '../firebase';
 import ServiceControls from './ServiceControls';
 import { Logo } from './Logo';
 import { SubAdminPanel } from './SubAdminPanel';
@@ -4922,19 +4922,72 @@ Data: ${order.data || "N/A"}`;
                                   {order.status === 'pending' && (
                                     <>
                                       <button 
+                                        disabled={isProcessing}
                                         onClick={async () => {
-                                          const user = allUsers.find(u => u.uid === order.uid);
-                                          if (user) {
-                                            const newBalance = user.balance + (order.amount || 0);
-                                            await updateUserBalance(order.uid, newBalance);
-                                            await updateOrderStatus(order.id!, 'completed', `Recharge of ৳${order.amount} approved.`);
-                                            setSuccessMessage({ title: 'Success!', message: `Recharge of ৳${order.amount} approved and balance updated.` });
+                                          if (isProcessing) return;
+                                          setIsProcessing(true);
+                                          try {
+                                            const matchedUser = allUsers.find(
+                                              u => u.uid === order.uid || (order.userEmail && u.email?.toLowerCase() === order.userEmail.toLowerCase())
+                                            );
+                                            const targetUid = order.uid || matchedUser?.uid || '';
+                                            let resolvedDocId = targetUid;
+                                            let liveBalance = Number(matchedUser?.balance ?? 0);
+                                            let foundInFirestore = false;
+
+                                            // Attempt a live read for accuracy, but fall back cleanly to cached balance if read quota is exceeded
+                                            try {
+                                              if (targetUid) {
+                                                const directSnap = await getDoc(doc(db, 'users', targetUid));
+                                                if (directSnap.exists()) {
+                                                  resolvedDocId = directSnap.id;
+                                                  liveBalance = Number(directSnap.data().balance ?? 0);
+                                                  foundInFirestore = true;
+                                                }
+                                              }
+
+                                              if (!foundInFirestore && targetUid) {
+                                                const byUidSnap = await getDocs(query(collection(db, 'users'), where('uid', '==', targetUid), limit(1)));
+                                                if (!byUidSnap.empty) {
+                                                  resolvedDocId = byUidSnap.docs[0].id;
+                                                  liveBalance = Number(byUidSnap.docs[0].data().balance ?? 0);
+                                                  foundInFirestore = true;
+                                                }
+                                              }
+
+                                              if (!foundInFirestore && order.userEmail) {
+                                                const emailLower = order.userEmail.trim().toLowerCase();
+                                                const byEmailSnap = await getDocs(query(collection(db, 'users'), where('email', '==', emailLower), limit(1)));
+                                                if (!byEmailSnap.empty) {
+                                                  resolvedDocId = byEmailSnap.docs[0].id;
+                                                  liveBalance = Number(byEmailSnap.docs[0].data().balance ?? 0);
+                                                  foundInFirestore = true;
+                                                }
+                                              }
+                                            } catch (readErr: any) {
+                                              console.warn('Live user balance read skipped (using cached user data):', readErr?.message || readErr);
+                                            }
+
+                                            if (!foundInFirestore && !matchedUser) {
+                                              alert('User not found.');
+                                              return;
+                                            }
+
+                                            const rechargeAmount = Number(order.amount || 0);
+                                            const newBalance = (Number.isFinite(liveBalance) ? liveBalance : 0) + (Number.isFinite(rechargeAmount) ? rechargeAmount : 0);
+
+                                            await updateUserBalance(resolvedDocId, newBalance);
+                                            await updateOrderStatus(order.id!, 'completed', `Recharge of ৳${rechargeAmount} approved.`);
+                                            setSuccessMessage({ title: 'Success!', message: `Recharge of ৳${rechargeAmount} approved and balance updated (New Balance: ৳${newBalance}).` });
                                             setShowSuccess(true);
-                                          } else {
-                                            alert('User not found.');
+                                          } catch (err: any) {
+                                            console.warn('Notice while approving recharge:', err?.message || err);
+                                            alert('রিচার্জ এপ্রুভ করতে সমস্যা হয়েছে: ' + (err?.message || String(err)));
+                                          } finally {
+                                            setIsProcessing(false);
                                           }
                                         }}
-                                        className="p-2 bg-emerald-50 text-emerald-600 rounded-xl hover:bg-emerald-100 transition-all"
+                                        className="p-2 bg-emerald-50 text-emerald-600 rounded-xl hover:bg-emerald-100 transition-all disabled:opacity-50"
                                         title="Approve Recharge"
                                       >
                                         <CheckCircle className="w-4 h-4" />

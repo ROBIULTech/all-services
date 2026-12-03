@@ -75,7 +75,7 @@ import {
   dispatchRateSignalNotifications,
   mergeRateAlerts
 } from '../utils/rateGuard';
-import { auth, signOut, db, collection, addDoc, serverTimestamp, query, where, onSnapshot, Timestamp, doc, setDoc, updateDoc, deleteDoc, orderBy, limit, storage, getDocs } from '../firebase';
+import { auth, signOut, db, collection, addDoc, serverTimestamp, query, where, onSnapshot, Timestamp, doc, getDoc, setDoc, updateDoc, deleteDoc, orderBy, limit, storage, getDocs } from '../firebase';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import axios from 'axios';
 
@@ -1872,20 +1872,47 @@ Mobile-
                 <button 
                   onClick={async (e) => {
                     e.stopPropagation();
-                    if (!userProfile?.uid) return;
+                    if (!userProfile?.uid && !userProfile?.email) return;
                     try {
-                      const { getDoc, doc } = await import('firebase/firestore');
-                      const userSnap = await getDoc(doc(db, 'users', userProfile.uid));
-                      if (userSnap.exists()) {
-                        setUserProfile?.(userSnap.data() as UserProfile);
+                      let latestData: UserProfile | null = null;
+                      if (userProfile.uid) {
+                        const userSnap = await getDoc(doc(db, 'users', userProfile.uid));
+                        if (userSnap.exists()) {
+                          latestData = { ...userSnap.data(), uid: userSnap.data().uid || userSnap.id } as UserProfile;
+                        } else {
+                          const qUid = query(collection(db, 'users'), where('uid', '==', userProfile.uid), limit(1));
+                          const uidSnap = await getDocs(qUid);
+                          if (!uidSnap.empty) {
+                            const d = uidSnap.docs[0];
+                            latestData = { ...d.data(), uid: d.data().uid || d.id } as UserProfile;
+                          }
+                        }
                       }
-                    } catch (e) {
-                      console.error('Refresh balance error:', e);
+                      if (!latestData && userProfile.email) {
+                        const qEmail = query(collection(db, 'users'), where('email', '==', userProfile.email.trim().toLowerCase()), limit(1));
+                        const emailSnap = await getDocs(qEmail);
+                        if (!emailSnap.empty) {
+                          const d = emailSnap.docs[0];
+                          latestData = { ...d.data(), uid: d.data().uid || d.id } as UserProfile;
+                        }
+                      }
+                      if (latestData) {
+                        const normalized = { ...latestData, balance: Number(latestData.balance ?? 0) };
+                        setUserProfile?.(normalized);
+                        try {
+                          const demoSession = localStorage.getItem('demo_session');
+                          if (demoSession) {
+                            const session = JSON.parse(demoSession);
+                            localStorage.setItem('demo_session', JSON.stringify({ ...session, profile: normalized }));
+                          }
+                        } catch (_) {}
+                      }
+                    } catch (err) {
+                      console.error('Refresh balance error:', err);
                     }
                   }}
                   className="ml-1 p-1 text-slate-400 hover:text-indigo-600 transition-colors"
-
-            title="Refresh Balance"
+                  title="Refresh Balance"
                 >
                   <History className="w-3 h-3" />
                 </button>
@@ -6548,7 +6575,7 @@ Mobile-
                     }
                     await addDoc(collection(db, 'orders'), {
                       uid: userProfile.uid,
-                      userEmail: userProfile.email,
+                      userEmail: (userProfile.email || '').trim().toLowerCase(),
                       serviceTitle: 'Recharge Request',
                       status: 'pending',
                       amount: amount,
