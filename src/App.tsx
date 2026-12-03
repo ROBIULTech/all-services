@@ -766,9 +766,15 @@ export default function App() {
       if (initializationRef.current.products && (userProfile?.role !== 'admin' || initializationRef.current.synced)) return;
       
       const mergeWithInitialProducts = (list: Product[]) => {
-        const existingIds = new Set(list.map(p => p.id));
-        const missing = initialProducts.filter(ip => !existingIds.has(ip.id));
-        return missing.length > 0 ? [...list, ...missing] : list;
+        const firestoreMap = new Map(list.map(p => [p.id, p]));
+        // Merge so Firestore updates override initial defaults
+        return initialProducts.map(ip => {
+          const remote = firestoreMap.get(ip.id);
+          if (remote) {
+            return { ...ip, ...remote };
+          }
+          return ip;
+        });
       };
 
       // Load from local cache immediately if available to reduce quota and render UI immediately
