@@ -1,20 +1,61 @@
-import serverless from "serverless-http";
 // @ts-ignore
 import { getApp } from "../server.ts";
 
-let handler: any;
+let cachedExpressApp: any = null;
 
 export default async function handlerFn(req: any, res: any) {
   try {
-    if (!handler) {
-      const app = await getApp();
-      handler = serverless(app);
+    if (!cachedExpressApp) {
+      cachedExpressApp = await getApp();
     }
-    return await handler(req, res);
+
+    // Vercel @vercel/node pre-parses JSON/urlencoded req.body and drains the stream.
+    // Setting _body = true prevents Express body-parser from trying to re-read the stream.
+    if (req.body !== undefined && req._body === undefined) {
+      req._body = true;
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const done = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
+
+      if (typeof res.once === "function") {
+        res.once("finish", done);
+        res.once("close", done);
+        res.once("error", (err: any) => {
+          if (!settled) {
+            settled = true;
+            reject(err);
+          }
+        });
+      }
+
+      cachedExpressApp(req, res, (err: any) => {
+        if (!res.headersSent) {
+          if (err) {
+            res.statusCode = 500;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify({ success: false, error: err?.message || "Internal server error" }));
+          } else {
+            res.statusCode = 404;
+            res.setHeader("Content-Type", "application/json");
+            res.end(JSON.stringify({ success: false, error: `Route not found: ${req.url}` }));
+          }
+        }
+        done();
+      });
+    });
   } catch (err: any) {
     console.error("API index error:", err);
-    res.statusCode = 500;
-    res.setHeader("Content-Type", "application/json");
-    res.end(JSON.stringify({ success: false, error: err?.message || "Server initialization error" }));
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ success: false, error: err?.message || "Server initialization error" }));
+    }
   }
 }
