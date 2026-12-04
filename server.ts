@@ -17,6 +17,14 @@ const db = getFirestore(fbApp, firebaseConfig.firestoreDatabaseId);
 
 dotenv.config();
 
+function sanitizeApiKeyValue(raw: any): string {
+  let val = String(raw || "").trim();
+  val = val.replace(/^(?:x-api-key|api-key|authorization)\s*:\s*/i, "").trim();
+  val = val.replace(/^bearer\s+/i, "").trim();
+  val = val.replace(/^\??key=/i, "").trim();
+  return val;
+}
+
 // Token cache to avoid repeated requests
 const tokenCache: Record<string, { token: string, expiresAt: number }> = {};
 
@@ -869,7 +877,7 @@ export async function getApp() {
       return res.status(400).json({ success: false, error: "Invalid Server Copy API Endpoint URL" });
     }
 
-    let finalToken = resolvedApiKey;
+    let finalToken = sanitizeApiKeyValue(resolvedApiKey);
     if (!finalToken && !targetUrl.searchParams.has("key")) {
       return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
     }
@@ -1084,7 +1092,7 @@ export async function getApp() {
       return res.status(400).json({ success: false, error: "Invalid Auto NID API URL" });
     }
 
-    let finalToken = resolvedApiKey;
+    let finalToken = sanitizeApiKeyValue(resolvedApiKey);
     if (!finalToken && !targetUrl.searchParams.has("key")) {
       return res.status(401).json({ success: false, error: "API Key is missing. Please enter and Save API Key in Admin Panel." });
     }
@@ -1219,7 +1227,7 @@ export async function getApp() {
     if (!nid) return res.status(400).json({ success: false, error: "NID is required" });
     if (!apiKey) return res.status(401).json({ success: false, error: "API Key is missing" });
     
-    let finalToken = apiKey;
+    let finalToken = sanitizeApiKeyValue(apiKey);
     if (isTokenBased && tokenUrl) {
       const token = await getAccessToken("auto-sign", tokenUrl, apiKey);
       if (token) finalToken = token;
@@ -1289,7 +1297,7 @@ export async function getApp() {
       return res.status(400).json({ success: false, error: "Invalid Info Verification / Biometric Checker API Endpoint URL" });
     }
 
-    let finalToken = resolvedApiKey;
+    let finalToken = sanitizeApiKeyValue(resolvedApiKey);
     if (!finalToken && !targetUrl.searchParams.has("key")) {
       return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
     }
@@ -1500,7 +1508,7 @@ export async function getApp() {
     
     if (!apiKey) return res.status(401).json({ success: false, error: "API Key is missing" });
     
-    let finalToken = apiKey;
+    let finalToken = sanitizeApiKeyValue(apiKey);
     if (isTokenBased && tokenUrl) {
       console.log("Using token-based auth for Smart Voter Search");
       const token = await getAccessToken("smart-voter-search", tokenUrl, apiKey);
@@ -1584,7 +1592,7 @@ export async function getApp() {
       return res.status(400).json({ success: false, error: "Invalid Voter List API Endpoint URL" });
     }
 
-    let finalToken = resolvedApiKey;
+    let finalToken = sanitizeApiKeyValue(resolvedApiKey);
     if (!finalToken && !targetUrl.searchParams.has("key")) {
       return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
     }
@@ -1780,7 +1788,7 @@ export async function getApp() {
       return res.status(400).json({ success: false, error: "Invalid TIN Certificate API Endpoint URL" });
     }
 
-    let finalToken = resolvedApiKey;
+    let finalToken = sanitizeApiKeyValue(resolvedApiKey);
     if (!finalToken && !targetUrl.searchParams.has("key")) {
       return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
     }
@@ -2003,7 +2011,7 @@ export async function getApp() {
       return res.status(400).json({ success: false, error: "Invalid NID User Pass Set API Endpoint URL" });
     }
 
-    let finalToken = resolvedApiKey;
+    let finalToken = sanitizeApiKeyValue(resolvedApiKey);
     if (!finalToken && !targetUrl.searchParams.has("key")) {
       return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
     }
@@ -2212,7 +2220,7 @@ export async function getApp() {
       return res.status(400).json({ success: false, error: "Invalid Server Copy (NID Verify) API Endpoint URL" });
     }
 
-    let finalToken = resolvedApiKey;
+    let finalToken = sanitizeApiKeyValue(resolvedApiKey);
     if (!finalToken && !targetUrl.searchParams.has("key")) {
       return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
     }
@@ -2440,7 +2448,7 @@ export async function getApp() {
       return res.status(400).json({ success: false, error: "Invalid NID to TIN Checker API Endpoint URL" });
     }
 
-    let finalToken = resolvedApiKey;
+    let finalToken = sanitizeApiKeyValue(resolvedApiKey);
     if (!finalToken && !targetUrl.searchParams.has("key")) {
       return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
     }
@@ -2673,7 +2681,7 @@ export async function getApp() {
       return res.status(400).json({ success: false, error: "Invalid Nagad PIN Reset API Endpoint URL" });
     }
 
-    let finalToken = resolvedApiKey;
+    let finalToken = sanitizeApiKeyValue(resolvedApiKey);
     if (!finalToken && !targetUrl.searchParams.has("key")) {
       return res.status(401).json({ success: false, error: "API Key সেট করা নেই। Admin Panel থেকে API Key দিয়ে সেভ করুন।" });
     }

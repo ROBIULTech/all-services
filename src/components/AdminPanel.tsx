@@ -7065,7 +7065,7 @@ Data: ${order.data || "N/A"}`;
                                 isNidToTinTokenBased: premiumSettingsForm.isNidToTinTokenBased,
                                 nidToTinTokenUrl: (premiumSettingsForm.nidToTinTokenUrl || '').trim(),
                                 nidToTinApiUrl: (premiumSettingsForm.nidToTinApiUrl || '').trim(),
-                                nidToTinApiKey: (premiumSettingsForm.nidToTinApiKey || '').trim()
+                                nidToTinApiKey: (premiumSettingsForm.nidToTinApiKey || '').trim().replace(/^(?:x-api-key|api-key|authorization)\s*:\s*/i, '').replace(/^bearer\s+/i, '').replace(/^\??key=/i, '').trim()
                               });
                               setSuccessMessage({ title: 'Success!', message: 'NID to TIN Checker API settings saved successfully.' });
                               setShowSuccess(true);
@@ -7555,7 +7555,7 @@ Data: ${order.data || "N/A"}`;
                             nidVerifyTokenUrl: (premiumSettingsForm.nidVerifyTokenUrl || '').trim(),
                             isNidVerifyMaintenance: premiumSettingsForm.isNidVerifyMaintenance,
                             isNidToTinApiActive: premiumSettingsForm.isNidToTinApiActive,
-                            nidToTinApiKey: (premiumSettingsForm.nidToTinApiKey || '').trim(),
+                            nidToTinApiKey: (premiumSettingsForm.nidToTinApiKey || '').trim().replace(/^(?:x-api-key|api-key|authorization)\s*:\s*/i, '').replace(/^bearer\s+/i, '').replace(/^\??key=/i, '').trim(),
                             nidToTinApiUrl: (premiumSettingsForm.nidToTinApiUrl || '').trim(),
                             isNidToTinTokenBased: premiumSettingsForm.isNidToTinTokenBased,
                             nidToTinTokenUrl: (premiumSettingsForm.nidToTinTokenUrl || '').trim(),
