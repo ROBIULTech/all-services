@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { LogIn, ShieldCheck, Shield, Mail, Lock, ArrowLeft, Eye, EyeOff, CheckCircle, MessageSquare, Clock, Monitor, Smartphone, Download, Bookmark, AlertCircle, KeyRound, Send, Check } from 'lucide-react';
+import { LogIn, ShieldCheck, Shield, Mail, Lock, ArrowLeft, Eye, EyeOff, CheckCircle, MessageSquare, Clock, Monitor, Smartphone, Download, Bookmark, AlertCircle, Send, Check } from 'lucide-react';
 import { signInWithPopup, googleProvider, auth, db, doc, getDoc, setDoc, serverTimestamp, query, where, collection, getDocs, signInAnonymously, RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult, signOut } from '../firebase';
 import { motion } from 'motion/react';
 import { Logo } from './Logo';
@@ -422,13 +422,13 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
       setEmailOtpSuccessMessage(`Google অ্যাকাউন্ট (${googleEmail}) কোনো মেসেজ ছাড়াই সফলভাবে আসল জিমেইল হিসেবে ভেরিফাইড হয়েছে!`);
     } catch (err: any) {
       if (err?.code === 'auth/unauthorized-domain') {
-        setError(`ফায়ারবেস কনসোলের Authentication > Settings > Authorized domains এ এই ডোমেইনটি (${window.location.hostname}) অ্যাড করুন অথবা উপরের "সার্ভার থেকে ইমেইল যাচাই করুন" বাটন ব্যবহার করুন।`);
+        setError(`ফায়ারবেস কনসোলের Authentication > Settings > Authorized domains এ এই ডোমেইনটি (${window.location.hostname}) অ্যাড করুন অথবা "সার্ভার যাচাই" বাটন ব্যবহার করুন।`);
       } else if (err?.code === 'auth/operation-not-allowed') {
-        setError('ফায়ারবেস কনসোলে Google Sign-In প্রোভাইডার চালু নেই। অনুগ্রহ করে উপরের "সার্ভার থেকে ইমেইল যাচাই করুন" বাটন ব্যবহার করুন।');
+        setError('ফায়ারবেস কনসোলে Google Sign-In প্রোভাইডার চালু নেই। অনুগ্রহ করে "সার্ভার যাচাই" বাটন ব্যবহার করুন।');
       } else if (err?.code === 'auth/popup-closed-by-user') {
         setError('Google যাচাই উইন্ডোটি বন্ধ করা হয়েছে।');
       } else if (err?.code === 'auth/popup-blocked') {
-        setError('ব্রাউজারে পপআপ ব্লক করা হয়েছে। অনুগ্রহ করে পপআপ Allow করুন অথবা "সার্ভার থেকে ইমেইল যাচাই করুন" বাটন ব্যবহার করুন।');
+        setError('ব্রাউজারে পপআপ ব্লক করা হয়েছে। অনুগ্রহ করে পপআপ Allow করুন অথবা "সার্ভার যাচাই" বাটন ব্যবহার করুন।');
       } else {
         setError(err?.message || 'Google দিয়ে ইমেইল যাচাই করতে সমস্যা হয়েছে।');
       }
@@ -513,7 +513,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
           throw new Error('রেজিস্ট্রেশনের আগে আপনার ফোন নম্বরটি ফায়ারবেস SMS OTP দিয়ে ভেরিফাই করতে হবে।');
         }
         if (!isEmailVerified) {
-          throw new Error('রেজিস্ট্রেশনের আগে আপনার ইমেইলটি যাচাই করতে হবে। নিচে থাকা "সার্ভার থেকে ইমেইল যাচাই করুন" বা "Google দিয়ে আসল জিমেইল ভেরিফাই" বাটনে চাপ দিন।');
+          throw new Error('রেজিস্ট্রেশনের আগে ইমেইলের নিচে থাকা "সার্ভার যাচাই" অথবা "Google যাচাই" বাটনে চাপ দিয়ে ইমেইল ভেরিফাই করুন।');
         }
 
         const cleanEmail = email.trim().toLowerCase();
@@ -631,31 +631,31 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
       <motion.div 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden"
+        className="max-w-[400px] w-full bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden"
       >
-        <div className="p-8 space-y-6">
-          <div className="text-center space-y-2">
-            <div className="flex flex-col items-center justify-center mx-auto mb-6">
-              <Logo className="w-16 h-16 mb-2" src={globalSettings.logoUrl} />
+        <div className={isLogin || showVerification ? "p-6 space-y-4" : "p-5 space-y-3"}>
+          <div className="text-center space-y-1">
+            <div className="flex flex-col items-center justify-center mx-auto mb-1">
+              <Logo className={isLogin || showVerification ? "w-14 h-14 mb-1" : "w-11 h-11 mb-1"} src={globalSettings.logoUrl} />
               <div className="flex flex-col items-center text-center">
-                <span className="text-2xl font-black tracking-tight text-slate-900 leading-none mt-1">{globalSettings.siteName || 'ALL SERVICES'}</span>
-                <span className="text-xs font-bold tracking-widest text-slate-500 uppercase mt-1">{globalSettings.siteDescription || 'PLATFORM'}</span>
+                <span className="text-lg font-black tracking-tight text-slate-900 leading-none">{globalSettings.siteName || 'ALL SERVICES'}</span>
+                <span className="text-[10px] font-bold tracking-widest text-slate-500 uppercase mt-0.5">{globalSettings.siteDescription || 'PLATFORM'}</span>
               </div>
             </div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
               {showVerification && pendingProfile
                 ? 'অ্যাকাউন্ট স্ট্যাটাস'
                 : (isAdminRoute ? 'Admin Panel' : (isLogin ? 'Welcome' : 'Create Account'))}
             </h1>
-            <p className="text-sm text-slate-500">
+            <p className="text-xs text-slate-500">
               {showVerification && pendingProfile
                 ? 'অ্যাকাউন্ট অনুমোদন তথ্য ও নির্দেশনাবলী'
-                : (isAdminRoute ? 'Login to Admin Panel' : (isLogin ? 'Login to your account' : 'Provide information to create a new account'))}
+                : (isAdminRoute ? 'Login to Admin Panel' : (isLogin ? 'Login to your account' : 'তথ্য দিয়ে নতুন অ্যাকাউন্ট খুলুন'))}
             </p>
           </div>
 
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm text-center">
+            <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-red-600 text-xs text-center leading-snug">
               {error}
             </div>
           )}
@@ -754,12 +754,20 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-700">{isAdminRoute ? 'Email' : 'Email Address'}</label>
+            <form onSubmit={handleSubmit} className="space-y-3">
+              {/* Email Field */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-semibold text-slate-700">{isAdminRoute ? 'Email' : 'Email Address'}</label>
+                  {!isLogin && !isAdminRoute && isEmailVerified && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                      <Check className="w-3 h-3 text-emerald-600 stroke-[3]" /> ভেরিফাইড
+                    </span>
+                  )}
+                </div>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <Mail className="h-5 w-5 text-slate-400" />
+                    <Mail className="h-4 w-4 text-slate-400" />
                   </div>
                   <input
                     type="email"
@@ -773,26 +781,74 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                         setEmailOtpSuccessMessage('');
                       }
                     }}
-                    className={`w-full bg-white border rounded-xl pl-10 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all ${
+                    className={`w-full bg-white border rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all ${
                       !isLogin && isEmailVerified ? 'border-emerald-400 bg-emerald-50/30' : 'border-slate-300'
                     }`}
-                    placeholder={isAdminRoute ? "secure.node.admin@gmail.com" : "you@example.com"}
+                    placeholder={isAdminRoute ? "secure.node.admin@gmail.com" : "you@gmail.com"}
                     required
                   />
                 </div>
+
+                {/* Compact Inline Email Verification (No email sent) */}
+                {!isLogin && !isAdminRoute && (
+                  <div className="pt-1 space-y-1.5">
+                    {!isEmailVerified ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={handleVerifyEmailServer}
+                          disabled={emailOtpSending || !email}
+                          className="py-2 px-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-60"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                          <span>{emailOtpSending ? 'যাচাই...' : 'সার্ভার যাচাই'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleVerifyGooglePopup}
+                          disabled={emailOtpSending}
+                          className="py-2 px-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-60"
+                        >
+                          <CheckCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span>Google যাচাই</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between px-2.5 py-1.5 bg-emerald-50 border border-emerald-200 rounded-lg text-[11px] text-emerald-800">
+                        <span className="font-semibold flex items-center gap-1 truncate">
+                          <CheckCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span>{emailOtpSuccessMessage || 'ইমেইল ভেরিফাই সম্পন্ন'}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsEmailVerified(false);
+                            setVerifiedEmailUid('');
+                            setEmailOtpSuccessMessage('');
+                            signOut(auth).catch(() => {});
+                          }}
+                          className="text-[11px] text-emerald-700 underline font-semibold hover:text-emerald-900 ml-2 shrink-0"
+                        >
+                          পরিবর্তন
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-700">{isAdminRoute ? 'Password' : 'Password'}</label>
+              {/* Password Field */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">Password</label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <Lock className="h-5 w-5 text-slate-400" />
+                    <Lock className="h-4 w-4 text-slate-400" />
                   </div>
                   <input
                     type={showPassword ? "text" : "password"}
                     value={password || ''}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full bg-white border border-slate-300 rounded-xl pl-10 pr-12 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
+                    className="w-full bg-white border border-slate-300 rounded-xl pl-9 pr-10 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all"
                     placeholder="••••••••"
                     required
                     minLength={6}
@@ -802,119 +858,61 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition-colors focus:outline-none"
                   >
-                    {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
               </div>
 
+              {/* Compact Inline Phone / Firebase SMS Verification */}
               {!isLogin && !isAdminRoute && (
-                <div className="space-y-4">
-                  {/* Phone / WhatsApp Verification Box (Firebase Phone Auth) */}
-                  <div className="space-y-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
-                  <div className="flex justify-between items-center">
-                    <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                      <span>হোয়াটসঅ্যাপ / ফোন নম্বর (ফায়ারবেস SMS)</span>
-                      {isPhoneVerified && (
-                        <span className="inline-flex items-center gap-1 text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full border border-emerald-300">
-                          <Check className="w-3 h-3 text-emerald-600 stroke-[3]" /> ভেরিফাইড
-                        </span>
-                      )}
-                    </label>
-                    <span className="text-[10px] text-amber-700 font-semibold bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
-                      আসল নম্বর আবশ্যক
-                    </span>
+                <div className="space-y-1.5 pt-1 border-t border-slate-100">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-700">হোয়াটসঅ্যাপ / ফোন (SMS)</label>
+                    {isPhoneVerified && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                        <Check className="w-3 h-3 text-emerald-600 stroke-[3]" /> ভেরিফাইড
+                      </span>
+                    )}
                   </div>
 
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                      <svg className="h-5 w-5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-                      </svg>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <svg className="h-4 w-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                        </svg>
+                      </div>
+                      <input
+                        type="tel"
+                        value={whatsapp || ''}
+                        disabled={isPhoneVerified}
+                        onChange={(e) => {
+                          setWhatsapp(e.target.value);
+                          setIsPhoneVerified(false);
+                          setOtpSent(false);
+                          setPhoneConfirmationResult(null);
+                          setEnteredOtp('');
+                          setOtpSuccessMessage('');
+                        }}
+                        className={`w-full bg-white border rounded-xl pl-9 pr-3 py-2.5 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all ${
+                          isPhoneVerified ? 'border-emerald-400 bg-emerald-50/30' : 'border-slate-300'
+                        }`}
+                        placeholder="017XXXXXXXX"
+                        required
+                      />
                     </div>
-                    <input
-                      type="tel"
-                      value={whatsapp || ''}
-                      disabled={isPhoneVerified}
-                      onChange={(e) => {
-                        setWhatsapp(e.target.value);
-                        setIsPhoneVerified(false);
-                        setOtpSent(false);
-                        setPhoneConfirmationResult(null);
-                        setEnteredOtp('');
-                        setOtpSuccessMessage('');
-                      }}
-                      className={`w-full bg-white border rounded-xl pl-10 pr-4 py-3 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all ${
-                        isPhoneVerified ? 'border-emerald-400 bg-emerald-50/30' : 'border-slate-300'
-                      }`}
-                      placeholder="017XXXXXXXX"
-                      required
-                    />
-                  </div>
 
-                  {/* Invisible reCAPTCHA container for Firebase Phone Auth */}
-                  <div id="firebase-recaptcha-container" ref={recaptchaContainerRef} />
-
-                  {otpSuccessMessage && (
-                    <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-start gap-2">
-                      <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
-                      <span>{otpSuccessMessage}</span>
-                    </div>
-                  )}
-
-                  {/* Firebase SMS OTP Verification Actions */}
-                  {!isPhoneVerified ? (
-                    <div className="space-y-2 pt-1">
+                    {!isPhoneVerified ? (
                       <button
                         type="button"
                         onClick={handleRequestOtp}
                         disabled={otpSending || !whatsapp}
-                        className="w-full py-2.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-60"
+                        className="px-3 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 disabled:opacity-60"
                       >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>
-                          {otpSending
-                            ? 'পাঠানো হচ্ছে...'
-                            : (otpSent ? 'পুনরায় SMS OTP পাঠান' : 'ফায়ারবেস দিয়ে SMS OTP পাঠান')}
-                        </span>
+                        <Send className="w-3.5 h-3.5 shrink-0" />
+                        <span>{otpSending ? 'পাঠানো...' : (otpSent ? 'পুনরায়' : 'SMS OTP')}</span>
                       </button>
-
-                      {/* 6-digit SMS OTP Code Entry input field */}
-                      {otpSent && (
-                        <div className="p-3 bg-white border border-emerald-200 rounded-xl space-y-2">
-                          <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                            <KeyRound className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>ফায়ারবেস থেকে আসা ৬ ডিজিটের SMS কোডটি লিখুন:</span>
-                          </label>
-                          <div className="flex gap-2">
-                            <input
-                              type="text"
-                              maxLength={6}
-                              value={enteredOtp}
-                              onChange={(e) => setEnteredOtp(e.target.value.replace(/\D/g, ''))}
-                              placeholder="যেমন: 123456"
-                              className="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-center text-sm font-mono font-bold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                            />
-                            <button
-                              type="button"
-                              onClick={handleConfirmOtp}
-                              disabled={otpSending}
-                              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs transition-colors flex items-center gap-1 disabled:opacity-60"
-                            >
-                              <span>{otpSending ? 'যাচাই...' : 'কনফার্ম'}</span>
-                            </button>
-                          </div>
-                          <p className="text-[10px] text-slate-500">
-                            আপনার মোবাইল নম্বরে ফায়ারবেস থেকে পাঠানো ৬ সংখ্যার SMS কোড দিয়ে কনফার্ম করুন।
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between p-2 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800">
-                      <span className="font-semibold flex items-center gap-1.5">
-                        <CheckCircle className="w-4 h-4 text-emerald-600" />
-                        নম্বর ফায়ারবেস SMS দিয়ে ভেরিফাইড!
-                      </span>
+                    ) : (
                       <button
                         type="button"
                         onClick={() => {
@@ -924,105 +922,55 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                           setEnteredOtp('');
                           setOtpSuccessMessage('');
                         }}
-                        className="text-[11px] text-emerald-700 underline font-medium hover:text-emerald-900"
+                        className="px-3 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
                       >
-                        পরিবর্তন করুন
+                        পরিবর্তন
                       </button>
-                    </div>
-                  )}
-
-                  <p className="text-[11px] text-slate-500 leading-tight">
-                    ভুল বা ফেক নম্বর দিয়ে রেজিস্টার করা যাবে না। ফায়ারবেস SMS ভেরিফিকেশন সম্পন্ন করলেই সাইন আপ হবে।
-                  </p>
-                </div>
-
-                {/* Email Verification Box (Server-Side Check / Google 1-Click - No Email Sent) */}
-                <div className="space-y-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl">
-                  <div className="flex justify-between items-center">
-                    <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                      <span>ইমেইল যাচাই (মেসেজ ছাড়াই)</span>
-                      {isEmailVerified && (
-                        <span className="inline-flex items-center gap-1 text-[11px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full border border-emerald-300">
-                          <Check className="w-3 h-3 text-emerald-600 stroke-[3]" /> ভেরিফাইড
-                        </span>
-                      )}
-                    </label>
-                    <span className="text-[10px] text-indigo-700 font-semibold bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200">
-                      আসল জিমেইল আবশ্যক
-                    </span>
+                    )}
                   </div>
 
-                  {emailOtpSuccessMessage && (
-                    <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-start gap-2">
-                      <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
-                      <span>{emailOtpSuccessMessage}</span>
+                  {/* Invisible reCAPTCHA container for Firebase Phone Auth */}
+                  <div id="firebase-recaptcha-container" ref={recaptchaContainerRef} />
+
+                  {otpSent && !isPhoneVerified && (
+                    <div className="flex gap-2 pt-1">
+                      <input
+                        type="text"
+                        maxLength={6}
+                        value={enteredOtp}
+                        onChange={(e) => setEnteredOtp(e.target.value.replace(/\D/g, ''))}
+                        placeholder="৬ ডিজিটের SMS কোড"
+                        className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-center text-xs font-mono font-bold tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleConfirmOtp}
+                        disabled={otpSending}
+                        className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+                      >
+                        {otpSending ? 'যাচাই...' : 'কনফার্ম'}
+                      </button>
                     </div>
                   )}
 
-                  {!isEmailVerified ? (
-                    <div className="space-y-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={handleVerifyEmailServer}
-                        disabled={emailOtpSending || !email}
-                        className="w-full py-2.5 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-60"
-                      >
-                        <ShieldCheck className="w-4 h-4" />
-                        <span>
-                          {emailOtpSending
-                            ? 'সার্ভার যাচাই করছে...'
-                            : 'সার্ভার থেকে ইমেইল যাচাই করুন'}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleVerifyGooglePopup}
-                        disabled={emailOtpSending}
-                        className="w-full py-2.5 px-3 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5 active:scale-95 disabled:opacity-60"
-                      >
-                        <CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Google দিয়ে আসল জিমেইল ভেরিফাই করুন (১-ক্লিক)</span>
-                      </button>
-
-                      <p className="text-[11px] text-slate-500 leading-tight">
-                        জিমেইলে কোনো মেসেজ বা লিংক যাবে না—সার্ভার নিজেই ইমেইল ডোমেইন, সচল মেইল সার্ভার (MX) ও ফেক/টেম্প-মেইল যাচাই করবে।
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="flex items-center justify-between p-2 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800">
-                      <span className="font-semibold flex items-center gap-1.5">
-                        <CheckCircle className="w-4 h-4 text-emerald-600" />
-                        ইমেইল সফলভাবে যাচাই সম্পন্ন!
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsEmailVerified(false);
-                          setVerifiedEmailUid('');
-                          setEmailOtpSuccessMessage('');
-                          signOut(auth).catch(() => {});
-                        }}
-                        className="text-[11px] text-emerald-700 underline font-medium hover:text-emerald-900"
-                      >
-                        পরিবর্তন করুন
-                      </button>
-                    </div>
+                  {otpSuccessMessage && (
+                    <p className="text-[11px] text-emerald-700 font-medium leading-snug">
+                      {otpSuccessMessage}
+                    </p>
                   )}
                 </div>
-              </div>
               )}
 
               <button 
                 type="submit"
                 disabled={loading}
-                className={`w-full py-3.5 text-white rounded-xl font-bold flex items-center justify-center gap-2 transition-all shadow-lg active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed ${isAdminRoute ? 'bg-rose-500 hover:bg-rose-600 shadow-rose-500/25' : 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-500/25'}`}
+                className={`w-full py-2.5 text-sm text-white rounded-xl font-bold flex items-center justify-center gap-2 transition-all shadow-md active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed ${isAdminRoute ? 'bg-rose-500 hover:bg-rose-600 shadow-rose-500/20' : 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-500/20'}`}
               >
                 {loading ? (
-                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
                   <>
-                    {isAdminRoute ? null : <LogIn className="w-5 h-5" />}
+                    {isAdminRoute ? null : <LogIn className="w-4 h-4" />}
                     {isAdminRoute ? 'Login' : (isLogin ? 'Login' : 'Sign Up')}
                   </>
                 )}
@@ -1031,13 +979,13 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
           )}
 
           {!isAdminRoute && !showVerification && (
-             <div className="text-center pt-2 space-y-4 border-t border-slate-100">
+            <div className="text-center pt-2 border-t border-slate-100">
               <button
                 onClick={() => {
                   setIsLogin(!isLogin);
                   setError('');
                 }}
-                className="text-sm text-slate-500 hover:text-indigo-600 transition-colors block w-full"
+                className="text-xs text-slate-500 hover:text-indigo-600 transition-colors block w-full"
               >
                 {isLogin ? "No account? Sign up" : "Already have an account? Login"}
               </button>
