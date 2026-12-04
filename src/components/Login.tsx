@@ -421,7 +421,11 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
       setIsEmailVerified(true);
       setEmailOtpSuccessMessage(`Google অ্যাকাউন্ট (${googleEmail}) কোনো মেসেজ ছাড়াই সফলভাবে আসল জিমেইল হিসেবে ভেরিফাইড হয়েছে!`);
     } catch (err: any) {
-      if (err?.code === 'auth/popup-closed-by-user') {
+      if (err?.code === 'auth/unauthorized-domain') {
+        setError(`ফায়ারবেস কনসোলের Authentication > Settings > Authorized domains এ এই ডোমেইনটি (${window.location.hostname}) অ্যাড করুন অথবা উপরের "সার্ভার থেকে ইমেইল যাচাই করুন" বাটন ব্যবহার করুন।`);
+      } else if (err?.code === 'auth/operation-not-allowed') {
+        setError('ফায়ারবেস কনসোলে Google Sign-In প্রোভাইডার চালু নেই। অনুগ্রহ করে উপরের "সার্ভার থেকে ইমেইল যাচাই করুন" বাটন ব্যবহার করুন।');
+      } else if (err?.code === 'auth/popup-closed-by-user') {
         setError('Google যাচাই উইন্ডোটি বন্ধ করা হয়েছে।');
       } else if (err?.code === 'auth/popup-blocked') {
         setError('ব্রাউজারে পপআপ ব্লক করা হয়েছে। অনুগ্রহ করে পপআপ Allow করুন অথবা "সার্ভার থেকে ইমেইল যাচাই করুন" বাটন ব্যবহার করুন।');
