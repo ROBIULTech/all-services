@@ -1,13 +1,16 @@
-// @ts-ignore
-import { getApp } from "../server.ts";
-
 let cachedExpressApp: any = null;
+
+async function loadServerApp() {
+  if (cachedExpressApp) return cachedExpressApp;
+  // @ts-ignore - pre-bundled clean ESM module generated in /api/_server.mjs
+  const serverMod = await import("./_server.mjs");
+  cachedExpressApp = await serverMod.getApp();
+  return cachedExpressApp;
+}
 
 export default async function handlerFn(req: any, res: any) {
   try {
-    if (!cachedExpressApp) {
-      cachedExpressApp = await getApp();
-    }
+    const app = await loadServerApp();
 
     // Vercel @vercel/node pre-parses JSON/urlencoded req.body and drains the stream.
     // Setting _body = true prevents Express body-parser from trying to re-read the stream.
@@ -35,7 +38,7 @@ export default async function handlerFn(req: any, res: any) {
         });
       }
 
-      cachedExpressApp(req, res, (err: any) => {
+      app(req, res, (err: any) => {
         if (!res.headersSent) {
           if (err) {
             res.statusCode = 500;

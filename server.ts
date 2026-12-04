@@ -8,7 +8,12 @@ import multer from "multer";
 import FormData from "form-data";
 import nodemailer from "nodemailer";
 import dns from "dns/promises";
-import { db, collection, query, where, getDocs, doc, getDoc, addDoc, updateDoc, serverTimestamp } from "./src/firebase";
+import { initializeApp, getApps, getApp as getFirebaseApp } from "firebase/app";
+import { getFirestore, collection, query, where, getDocs, doc, getDoc, addDoc, updateDoc, serverTimestamp } from "firebase/firestore";
+import firebaseConfig from "./firebase-applet-config.json";
+
+const fbApp = getApps().length ? getFirebaseApp() : initializeApp(firebaseConfig);
+const db = getFirestore(fbApp, firebaseConfig.firestoreDatabaseId);
 
 dotenv.config();
 
@@ -3341,7 +3346,8 @@ export async function getApp() {
 
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
-    const { createServer: createViteServer } = await import("vite");
+    const vitePkg = "vite";
+    const { createServer: createViteServer } = await import(/* @vite-ignore */ vitePkg);
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
