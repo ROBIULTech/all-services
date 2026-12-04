@@ -7,6 +7,7 @@ import dotenv from "dotenv";
 import multer from "multer";
 import FormData from "form-data";
 import nodemailer from "nodemailer";
+import dns from "dns/promises";
 import { db, collection, query, where, getDocs, doc, getDoc, addDoc, updateDoc, serverTimestamp } from "./src/firebase";
 
 dotenv.config();
@@ -192,6 +193,143 @@ export async function getApp() {
     } catch (error: any) {
       console.error(`[Email Gateway] Failed to send Email:`, error);
       res.status(200).json({ success: false, error: "Failed to send Email", details: error.message });
+    }
+  });
+
+  // Server-Side Email Authenticity Check (Format + Gmail rules + Disposable blocklist + Live DNS MX check, no email sent)
+  const DISPOSABLE_EMAIL_DOMAINS = new Set([
+    "tempmail.com", "temp-mail.org", "temp-mail.io", "mailinator.com", "10minutemail.com",
+    "10minutemail.net", "guerrillamail.com", "guerrillamail.org", "guerrillamailblock.com",
+    "grr.la", "sharklasers.com", "yopmail.com", "yopmail.fr", "yopmail.net", "dispostable.com",
+    "trashmail.com", "trashmail.net", "fakeinbox.com", "getnada.com", "nada.email",
+    "mohmal.com", "maildrop.cc", "throwawaymail.com", "emailondeck.com", "mintemail.com",
+    "tempail.com", "fakemailgenerator.com", "burnermail.io", "mailnesia.com", "spamgourmet.com",
+    "mytemp.email", "tempr.email", "pokemail.net", "crazymailing.com", "anonbox.net",
+    "discard.email", "instant-mail.de", "inboxalias.com", "mailexpire.com", "mailcatch.com",
+    "meltmail.com", "spambox.us", "wegwerfemail.de", "trash-mail.com", "dropmail.me",
+    "moakt.com", "harakirimail.com", "incognitomail.org", "jetable.org", "kasmail.com",
+    "mail-temporaire.fr", "mailnull.com", "mailsac.com", "nomail.xl.cx", "nowmymail.com",
+    "oneoffemail.com", "opayq.com", "proxymail.eu", "rcpt.at", "rmqkr.net", "spam4.me",
+    "spamavert.com", "spamfree24.org", "tempemail.co", "tempinbox.com", "tempmailaddress.com",
+    "tmpmail.org", "tmpmail.net", "emailfake.com", "generator.email", "inboxbear.com"
+  ]);
+
+  app.post("/api/verify-email", async (req, res) => {
+    const rawEmail = req.body?.email;
+    if (typeof rawEmail !== "string") {
+      return res.status(400).json({ success: false, valid: false, message: "অনুগ্রহ করে সঠিক ইমেইল অ্যাড্রেস লিখুন।" });
+    }
+
+    const cleanEmail = rawEmail.trim().toLowerCase();
+    if (!cleanEmail || cleanEmail.length > 254 || cleanEmail.length < 6) {
+      return res.json({ success: false, valid: false, message: "ইমেইল অ্যাড্রেসের দৈর্ঘ্য সঠিক নয়।" });
+    }
+
+    const emailRegex = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
+    if (!emailRegex.test(cleanEmail)) {
+      return res.json({ success: false, valid: false, message: "ভুল ইমেইল ফরম্যাট! সঠিক ইমেইল অ্যাড্রেস লিখুন।" });
+    }
+
+    const parts = cleanEmail.split("@");
+    if (parts.length !== 2) {
+      return res.json({ success: false, valid: false, message: "ভুল ইমেইল ফরম্যাট!" });
+    }
+
+    const [localPart, domain] = parts;
+
+    if (
+      DISPOSABLE_EMAIL_DOMAINS.has(domain) ||
+      /(tempmail|temp-mail|fakemail|trashmail|10minute|throwaway|guerrilla|mailinator|yopmail|discardmail|burnermail)/i.test(domain)
+    ) {
+      return res.json({
+        success: false,
+        valid: false,
+        reason: "disposable_domain",
+        message: "টেম্পোরারি বা ফেক ইমেইল ডোমেইন শনাক্ত হয়েছে! আসল জিমেইল বা অফিশিয়াল ইমেইল দিন।"
+      });
+    }
+
+    if (domain === "gmail.com" || domain === "googlemail.com") {
+      const baseLocal = localPart.split("+")[0];
+      if (
+        !/^[a-z0-9.]+$/.test(baseLocal) ||
+        baseLocal.startsWith(".") ||
+        baseLocal.endsWith(".") ||
+        baseLocal.includes("..")
+      ) {
+        return res.json({
+          success: false,
+          valid: false,
+          reason: "invalid_gmail_syntax",
+          message: "এটি আসল Gmail ফরম্যাট নয়! Gmail নামের মাঝে ভুল চিহ্ন বা ডট রয়েছে।"
+        });
+      }
+
+      const bareName = baseLocal.replace(/\./g, "");
+      if (bareName.length < 6 || baseLocal.length > 30) {
+        return res.json({
+          success: false,
+          valid: false,
+          reason: "invalid_gmail_length",
+          message: "আসল Gmail নাম কমপক্ষে ৬ অক্ষরের হতে হবে (যেমন: yourname@gmail.com)।"
+        });
+      }
+
+      if (
+        /^(.)\1+$/.test(bareName) ||
+        /^(test|fake|demo|admin|user|asdf|qwerty|123456|1234567|12345678|123456789|abcdef|xyz123|example|noreply|null|none|dummy|temp)\d*$/i.test(bareName)
+      ) {
+        return res.json({
+          success: false,
+          valid: false,
+          reason: "dummy_gmail_name",
+          message: "ডামি বা ফেক Gmail নাম গ্রহণযোগ্য নয়! আপনার আসল জিমেইল অ্যাড্রেস দিন।"
+        });
+      }
+    }
+
+    try {
+      const mxRecords = await Promise.race([
+        dns.resolveMx(domain),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("DNS timeout")), 5000))
+      ]);
+
+      const activeMx = (mxRecords || [])
+        .filter((r) => r && typeof r.exchange === "string" && r.exchange.trim() !== "" && r.exchange.trim() !== ".")
+        .sort((a, b) => a.priority - b.priority);
+
+      if (activeMx.length === 0) {
+        return res.json({
+          success: false,
+          valid: false,
+          reason: "no_mx_records",
+          message: "এই ইমেইল ডোমেইনের কোনো সচল মেইল সার্ভার (MX) খুঁজে পাওয়া যায়নি!"
+        });
+      }
+
+      return res.json({
+        success: true,
+        valid: true,
+        email: cleanEmail,
+        domain,
+        mxHost: activeMx[0].exchange,
+        message: "সার্ভার ইমেইলের ডোমেইন, মেইল সার্ভার (MX) এবং ফরম্যাট সঠিক হিসেবে যাচাই করেছে।"
+      });
+    } catch (dnsErr: any) {
+      if (dnsErr?.code === "ENOTFOUND" || dnsErr?.code === "ENODATA") {
+        return res.json({
+          success: false,
+          valid: false,
+          reason: "invalid_domain",
+          message: "ফেক বা অস্তিত্বহীন ইমেইল ডোমেইন! এই ডোমেইনে কোনো ইমেইল সার্ভার নেই।"
+        });
+      }
+      return res.json({
+        success: false,
+        valid: false,
+        reason: "dns_lookup_failed",
+        message: "ইমেইল ডোমেইনটি সার্ভার থেকে যাচাই করা যায়নি। অনুগ্রহ করে সঠিক ইমেইল দিন।"
+      });
     }
   });
 
