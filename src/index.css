@@ -180,3 +180,262 @@
     background: color-mix(in srgb, var(--primary-color, #cbd5e1), black 10%);
   }
 }
+
+/* Scoped Admin Panel Dark Violet Theme (matches reference dashboard) */
+.admin-cosmos-theme {
+  font-family: 'Plus Jakarta Sans', 'SolaimanLipi', 'Kalpurush', system-ui, -apple-system, sans-serif;
+  background-color: #0d0d12 !important;
+  color: #f4f4f8 !important;
+  color-scheme: dark;
+}
+
+.admin-cosmos-theme .bg-white:not(#nid-card-container):not(#nid-card-container *):not([data-preserve-light="true"]) {
+  background-color: #171722 !important;
+  color: #f4f4f8;
+}
+
+.admin-cosmos-theme .bg-slate-50,
+.admin-cosmos-theme .bg-gray-50,
+.admin-cosmos-theme .bg-zinc-50 {
+  background-color: #12121a !important;
+}
+
+.admin-cosmos-theme .bg-slate-100,
+.admin-cosmos-theme .bg-gray-100,
+.admin-cosmos-theme .bg-zinc-100 {
+  background-color: #1d1d2a !important;
+}
+
+.admin-cosmos-theme .bg-slate-200,
+.admin-cosmos-theme .bg-gray-200 {
+  background-color: #262636 !important;
+}
+
+.admin-cosmos-theme .border-slate-100,
+.admin-cosmos-theme .border-slate-200,
+.admin-cosmos-theme .border-gray-100,
+.admin-cosmos-theme .border-gray-200 {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+.admin-cosmos-theme .border-slate-300,
+.admin-cosmos-theme .border-gray-300 {
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+.admin-cosmos-theme .divide-slate-50 > :not(:last-child),
+.admin-cosmos-theme .divide-slate-100 > :not(:last-child),
+.admin-cosmos-theme .divide-slate-200 > :not(:last-child),
+.admin-cosmos-theme .divide-gray-100 > :not(:last-child),
+.admin-cosmos-theme .divide-gray-200 > :not(:last-child) {
+  border-color: rgba(255, 255, 255, 0.06) !important;
+}
+
+.admin-cosmos-theme .text-slate-950,
+.admin-cosmos-theme .text-slate-900,
+.admin-cosmos-theme .text-gray-900,
+.admin-cosmos-theme .text-black {
+  color: #f5f5fa !important;
+}
+
+.admin-cosmos-theme .text-slate-800,
+.admin-cosmos-theme .text-gray-800 {
+  color: #e6e6f2 !important;
+}
+
+.admin-cosmos-theme .text-slate-700,
+.admin-cosmos-theme .text-gray-700 {
+  color: #cbcbe0 !important;
+}
+
+.admin-cosmos-theme .text-slate-600,
+.admin-cosmos-theme .text-gray-600 {
+  color: #a4a4be !important;
+}
+
+.admin-cosmos-theme .text-slate-500,
+.admin-cosmos-theme .text-gray-500 {
+  color: #8b8ba6 !important;
+}
+
+.admin-cosmos-theme .text-slate-400,
+.admin-cosmos-theme .text-gray-400 {
+  color: #72728c !important;
+}
+
+/* Electric Violet Primary Accents */
+.admin-cosmos-theme .bg-indigo-600 {
+  background-color: #7c6cf6 !important;
+  color: #ffffff !important;
+}
+.admin-cosmos-theme .bg-indigo-600:hover,
+.admin-cosmos-theme .hover\:bg-indigo-700:hover {
+  background-color: #6b5ae8 !important;
+}
+.admin-cosmos-theme .bg-indigo-500 {
+  background-color: #8b7cf8 !important;
+}
+.admin-cosmos-theme .text-indigo-600,
+.admin-cosmos-theme .text-indigo-700,
+.admin-cosmos-theme .text-indigo-800 {
+  color: #a395ff !important;
+}
+.admin-cosmos-theme .bg-indigo-50,
+.admin-cosmos-theme .bg-indigo-50\/80,
+.admin-cosmos-theme .bg-indigo-100 {
+  background-color: rgba(124, 108, 246, 0.14) !important;
+}
+.admin-cosmos-theme .border-indigo-100,
+.admin-cosmos-theme .border-indigo-200,
+.admin-cosmos-theme .border-indigo-300 {
+  border-color: rgba(139, 124, 248, 0.28) !important;
+}
+
+/* Soft Tinted Cards & Badges (keeps API sections crisp and legible) */
+.admin-cosmos-theme .bg-blue-50,
+.admin-cosmos-theme .bg-blue-100 {
+  background-color: rgba(59, 130, 246, 0.14) !important;
+}
+.admin-cosmos-theme .border-blue-100,
+.admin-cosmos-theme .border-blue-200 {
+  border-color: rgba(96, 165, 250, 0.26) !important;
+}
+.admin-cosmos-theme .text-blue-700,
+.admin-cosmos-theme .text-blue-800,
+.admin-cosmos-theme .text-blue-900 {
+  color: #93c5fd !important;
+}
+
+.admin-cosmos-theme .bg-emerald-50,
+.admin-cosmos-theme .bg-emerald-100,
+.admin-cosmos-theme .bg-green-50,
+.admin-cosmos-theme .bg-green-100 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+.admin-cosmos-theme .border-emerald-100,
+.admin-cosmos-theme .border-emerald-200,
+.admin-cosmos-theme .border-green-200 {
+  border-color: rgba(52, 211, 153, 0.26) !important;
+}
+.admin-cosmos-theme .text-emerald-600,
+.admin-cosmos-theme .text-emerald-700,
+.admin-cosmos-theme .text-emerald-800,
+.admin-cosmos-theme .text-green-600,
+.admin-cosmos-theme .text-green-700,
+.admin-cosmos-theme .text-green-800 {
+  color: #6ee7b7 !important;
+}
+
+.admin-cosmos-theme .bg-amber-50,
+.admin-cosmos-theme .bg-amber-100,
+.admin-cosmos-theme .bg-yellow-50,
+.admin-cosmos-theme .bg-yellow-100,
+.admin-cosmos-theme .bg-orange-50,
+.admin-cosmos-theme .bg-orange-100 {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+.admin-cosmos-theme .border-amber-200,
+.admin-cosmos-theme .border-amber-300,
+.admin-cosmos-theme .border-yellow-200,
+.admin-cosmos-theme .border-orange-200 {
+  border-color: rgba(251, 191, 36, 0.28) !important;
+}
+.admin-cosmos-theme .text-amber-600,
+.admin-cosmos-theme .text-amber-700,
+.admin-cosmos-theme .text-amber-800,
+.admin-cosmos-theme .text-amber-900,
+.admin-cosmos-theme .text-orange-600,
+.admin-cosmos-theme .text-orange-700 {
+  color: #fcd34d !important;
+}
+
+.admin-cosmos-theme .bg-red-50,
+.admin-cosmos-theme .bg-red-100,
+.admin-cosmos-theme .bg-rose-50,
+.admin-cosmos-theme .bg-rose-100 {
+  background-color: rgba(239, 68, 68, 0.14) !important;
+}
+.admin-cosmos-theme .border-red-200,
+.admin-cosmos-theme .border-rose-200 {
+  border-color: rgba(248, 113, 113, 0.28) !important;
+}
+.admin-cosmos-theme .text-red-600,
+.admin-cosmos-theme .text-red-700,
+.admin-cosmos-theme .text-red-800,
+.admin-cosmos-theme .text-rose-600,
+.admin-cosmos-theme .text-rose-700 {
+  color: #fca5a5 !important;
+}
+
+.admin-cosmos-theme .bg-purple-50,
+.admin-cosmos-theme .bg-purple-100,
+.admin-cosmos-theme .bg-violet-50,
+.admin-cosmos-theme .bg-violet-100 {
+  background-color: rgba(139, 92, 246, 0.14) !important;
+}
+.admin-cosmos-theme .border-purple-200,
+.admin-cosmos-theme .border-violet-200 {
+  border-color: rgba(167, 139, 250, 0.28) !important;
+}
+.admin-cosmos-theme .text-purple-600,
+.admin-cosmos-theme .text-purple-700,
+.admin-cosmos-theme .text-purple-800,
+.admin-cosmos-theme .text-violet-600,
+.admin-cosmos-theme .text-violet-700 {
+  color: #d8b4fe !important;
+}
+
+.admin-cosmos-theme .bg-cyan-50,
+.admin-cosmos-theme .bg-cyan-100,
+.admin-cosmos-theme .bg-teal-50,
+.admin-cosmos-theme .bg-teal-100 {
+  background-color: rgba(20, 184, 166, 0.14) !important;
+}
+.admin-cosmos-theme .border-cyan-200,
+.admin-cosmos-theme .border-teal-200 {
+  border-color: rgba(45, 212, 191, 0.26) !important;
+}
+.admin-cosmos-theme .text-cyan-700,
+.admin-cosmos-theme .text-teal-700 {
+  color: #5eead4 !important;
+}
+
+/* Hover States */
+.admin-cosmos-theme .hover\:bg-slate-50:hover,
+.admin-cosmos-theme .hover\:bg-slate-100:hover,
+.admin-cosmos-theme .hover\:bg-gray-50:hover,
+.admin-cosmos-theme .hover\:bg-gray-100:hover {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+}
+.admin-cosmos-theme .hover\:bg-indigo-50:hover,
+.admin-cosmos-theme .hover\:bg-indigo-100\/90:hover {
+  background-color: rgba(124, 108, 246, 0.2) !important;
+}
+
+/* Form Controls inside Admin Panel (including API Key / URL inputs) */
+.admin-cosmos-theme input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]),
+.admin-cosmos-theme select,
+.admin-cosmos-theme textarea {
+  background-color: #101018 !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #f4f4f8 !important;
+}
+.admin-cosmos-theme input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):focus,
+.admin-cosmos-theme select:focus,
+.admin-cosmos-theme textarea:focus {
+  border-color: #7c6cf6 !important;
+  box-shadow: 0 0 0 2px rgba(124, 108, 246, 0.25) !important;
+}
+.admin-cosmos-theme input::placeholder,
+.admin-cosmos-theme textarea::placeholder {
+  color: #6c6c86 !important;
+}
+
+/* Clean Scrollbar in Dark Theme */
+.admin-cosmos-theme .custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(139, 124, 248, 0.35);
+}
+.admin-cosmos-theme .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 124, 248, 0.6);
+}
+

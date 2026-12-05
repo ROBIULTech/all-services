@@ -219,6 +219,21 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   onRefreshData
 }) => {
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [adminThemeMode, setAdminThemeMode] = useState<'dark' | 'light'>(() => {
+    try {
+      const saved = localStorage.getItem('admin_cosmos_theme');
+      return saved === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+  const setAdminTheme = (mode: 'dark' | 'light') => {
+    setAdminThemeMode(mode);
+    try {
+      localStorage.setItem('admin_cosmos_theme', mode);
+    } catch (_) {}
+  };
+  const isCosmosDark = adminThemeMode === 'dark';
   const [reportStartDate, setReportStartDate] = useState('');
   const [reportEndDate, setReportEndDate] = useState('');
   const [isCopiedUserUrl, setIsCopiedUserUrl] = useState(false);
@@ -1520,33 +1535,52 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
   // ServiceControls imported from components/ServiceControls.tsx
 
   return (
-    <div className="min-h-screen bg-slate-50 flex text-slate-900 font-sans">
+    <div
+      className={cn(
+        "min-h-screen flex font-sans transition-colors duration-200",
+        isCosmosDark
+          ? "admin-cosmos-theme bg-[#0d0d12] text-[#f4f4f8]"
+          : "bg-slate-50 text-slate-900"
+      )}
+    >
       {/* Sidebar */}
       <aside 
         className={cn(
-          "fixed inset-y-0 left-0 z-50 bg-white border-r border-slate-200 transition-all duration-300 ease-in-out no-print flex flex-col",
+          "fixed inset-y-0 left-0 z-50 border-r transition-all duration-300 ease-in-out no-print flex flex-col",
+          isCosmosDark
+            ? "bg-[#14141b] border-white/[0.06]"
+            : "bg-white border-slate-200",
           isSidebarOpen ? "w-64" : "w-20"
         )}
       >
         <div className="h-full flex flex-col">
-          <div className="p-6 flex items-center justify-between gap-3">
-            <div className={cn("flex items-center gap-3", !isSidebarOpen && "hidden")}>
+          <div className="p-5 flex items-center justify-between gap-3">
+            <div className={cn("flex items-center gap-3 min-w-0", !isSidebarOpen && "hidden")}>
               <Logo className="w-8 h-8 flex-shrink-0" src={globalSettings.logoUrl} />
-              <div className="flex flex-col">
-                <span className="text-xl font-black tracking-tight text-slate-900 leading-none mt-1">{globalSettings.siteName || 'All Services'}</span>
-                <span className="text-[10px] font-bold tracking-widest text-slate-500 uppercase mt-0.5">{globalSettings.siteDescription || 'PLATFORM'}</span>
+              <div className="flex flex-col min-w-0">
+                <span className={cn("text-lg font-extrabold tracking-tight leading-none mt-0.5 truncate", isCosmosDark ? "text-white" : "text-slate-900")}>
+                  {globalSettings.siteName || 'All Services'}
+                </span>
+                <span className={cn("text-[10px] font-semibold tracking-wider uppercase mt-1 truncate", isCosmosDark ? "text-[#8b7cf8]" : "text-slate-500")}>
+                  {globalSettings.siteDescription || 'PLATFORM'}
+                </span>
               </div>
             </div>
             <button 
               onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-              className="p-2 hover:bg-slate-100 rounded-lg"
+              className={cn(
+                "p-2 rounded-lg transition-colors",
+                isCosmosDark ? "text-[#8b8ba6] hover:bg-white/[0.06] hover:text-white" : "hover:bg-slate-100 text-slate-600"
+              )}
             >
               {isSidebarOpen ? <ChevronLeft className="w-5 h-5" /> : <ChevronRight className="w-5 h-5" />}
             </button>
           </div>
 
-          <nav className="flex-1 px-4 space-y-1">
-            {navItems.map((item) => (
+          <nav className="flex-1 px-3 space-y-1 overflow-y-auto custom-scrollbar">
+            {navItems.map((item) => {
+              const isItemActive = activeTab === item.id || (item.id === 'completed-orders' && activeTab === 'premium-orders');
+              return (
               <button
                 key={item.id}
                 onClick={() => {
@@ -1557,14 +1591,18 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
                   }
                 }}
                 className={cn(
-                  "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors relative",
-                  activeTab === item.id || (item.id === 'completed-orders' && activeTab === 'premium-orders')
-                    ? "bg-indigo-50 text-indigo-600 font-bold" 
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all relative",
+                  isItemActive
+                    ? isCosmosDark
+                      ? "bg-[#20202d] text-white font-semibold shadow-sm"
+                      : "bg-indigo-50 text-indigo-600 font-bold"
+                    : isCosmosDark
+                      ? "text-[#8b8ba6] hover:bg-white/[0.04] hover:text-[#e6e6f2]"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                 )}
               >
-                <item.icon className="w-5 h-5 flex-shrink-0" />
-                {isSidebarOpen && <span className="flex-1 text-left">{item.label}</span>}
+                <item.icon className={cn("w-5 h-5 flex-shrink-0", isItemActive && isCosmosDark && "text-[#8b7cf8]")} />
+                {isSidebarOpen && <span className="flex-1 text-left truncate">{item.label}</span>}
                 {item.id === 'user-approvals' && pendingApprovalsCount > 0 && (
                   <span className={cn(
                     "bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center animate-pulse",
@@ -1582,24 +1620,27 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
                   </span>
                 )}
               </button>
-            ))}
+              );
+            })}
           </nav>
 
-          <div className="p-4 border-t border-slate-200 space-y-2">
+          <div className={cn("p-3 border-t space-y-2", isCosmosDark ? "border-white/[0.06]" : "border-slate-200")}>
             <button 
               onClick={handleCopyUserUrl}
               title={isSidebarOpen ? undefined : "ইউজার লিংক কপি (https://all-services-roan.vercel.app/)"}
               className={cn(
-                "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all duration-200 group relative",
+                "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 group relative",
                 isCopiedUserUrl 
                   ? "bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-sm" 
-                  : "bg-indigo-50/80 text-indigo-700 hover:bg-indigo-100/90 border border-indigo-100 hover:border-indigo-200"
+                  : isCosmosDark
+                    ? "bg-[#1d1d2a] text-[#c7c0ff] hover:bg-[#252536] border border-white/[0.07]"
+                    : "bg-indigo-50/80 text-indigo-700 hover:bg-indigo-100/90 border border-indigo-100 hover:border-indigo-200"
               )}
             >
               {isCopiedUserUrl ? (
                 <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0 animate-bounce" />
               ) : (
-                <Copy className="w-5 h-5 text-indigo-600 flex-shrink-0 group-hover:scale-110 transition-transform" />
+                <Copy className={cn("w-5 h-5 flex-shrink-0 group-hover:scale-110 transition-transform", isCosmosDark ? "text-[#8b7cf8]" : "text-indigo-600")} />
               )}
               {isSidebarOpen && (
                 <div className="flex flex-col items-start text-left min-w-0 flex-1">
@@ -1613,10 +1654,59 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
               )}
             </button>
 
+            {isSidebarOpen ? (
+              <div className={cn(
+                "grid grid-cols-2 p-1 rounded-xl border",
+                isCosmosDark ? "bg-[#0e0e14] border-white/[0.06]" : "bg-slate-100 border-slate-200"
+              )}>
+                <button
+                  type="button"
+                  onClick={() => setAdminTheme('light')}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+                    !isCosmosDark
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-[#8b8ba6] hover:text-white"
+                  )}
+                >
+                  <Sun className="w-3.5 h-3.5" />
+                  Light
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAdminTheme('dark')}
+                  className={cn(
+                    "flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer",
+                    isCosmosDark
+                      ? "bg-[#20202d] text-white shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  )}
+                >
+                  <Moon className="w-3.5 h-3.5 text-[#8b7cf8]" />
+                  Dark
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAdminTheme(isCosmosDark ? 'light' : 'dark')}
+                title={isCosmosDark ? "Switch to Light theme" : "Switch to Dark theme"}
+                className={cn(
+                  "w-full flex items-center justify-center p-2.5 rounded-xl transition-colors",
+                  isCosmosDark ? "bg-[#0e0e14] text-[#8b7cf8] hover:bg-[#20202d]" : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                )}
+              >
+                {isCosmosDark ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
+              </button>
+            )}
+
             <button 
               onClick={onSignOut}
               title={isSidebarOpen ? undefined : "Logout"}
-              className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 transition-colors"
+              className={cn(
+                "w-full flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-colors",
+                isCosmosDark ? "text-rose-400 hover:bg-rose-500/10" : "text-red-600 hover:bg-red-50"
+              )}
             >
               <LogOut className="w-5 h-5 flex-shrink-0" />
               {isSidebarOpen && <span>Logout</span>}
@@ -1628,32 +1718,34 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
       {/* Main Content */}
       <main className={cn("flex-1 flex flex-col min-w-0 overflow-hidden transition-all duration-300", isSidebarOpen ? "ml-64" : "ml-20")}>
         {/* Header */}
-        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 lg:px-8 sticky top-0 z-40 no-print">
-          <div className="flex items-center gap-4">
-            <button 
-              onClick={toggleDarkMode}
-              className={cn(
-                "p-2 rounded-xl transition-all shadow-lg flex-shrink-0",
-                isDarkMode 
-                  ? "bg-slate-800 text-white hover:bg-slate-700" 
-                  : "bg-blue-600 text-white hover:bg-blue-700"
-              )}
-            >
-              {isDarkMode ? <Moon className="w-5 h-5 fill-current" /> : <Sun className="w-5 h-5 fill-current" />}
-            </button>
+        <header className={cn(
+          "h-16 border-b flex items-center justify-between px-4 lg:px-8 sticky top-0 z-40 no-print",
+          isCosmosDark
+            ? "bg-[#0d0d12]/95 backdrop-blur-md border-white/[0.06]"
+            : "bg-white border-slate-200"
+        )}>
+          <div className="flex items-center gap-4 min-w-0">
+            <h2 className={cn("text-lg font-bold tracking-tight truncate hidden sm:block", isCosmosDark ? "text-white" : "text-slate-900")}>
+              {navItems.find(n => n.id === activeTab)?.label || 'Dashboard'}
+            </h2>
 
             {activeTab !== 'dashboard' && (
               <button 
                 onClick={() => setActiveTab('dashboard')}
-                className="hidden sm:flex items-center gap-2 px-3 py-2 text-sm font-bold text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors border border-transparent hover:border-indigo-100 flex-shrink-0"
+                className={cn(
+                  "hidden sm:flex items-center gap-2 px-3 py-1.5 text-xs font-bold rounded-lg transition-colors border flex-shrink-0",
+                  isCosmosDark
+                    ? "text-[#a395ff] bg-[#1a1a26] border-white/[0.08] hover:bg-[#222232]"
+                    : "text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 border-transparent hover:border-indigo-100"
+                )}
               >
-                <ArrowLeft className="w-4 h-4" />
+                <ArrowLeft className="w-3.5 h-3.5" />
                 Back to Dashboard
               </button>
             )}
 
             <div className="relative hidden md:block ml-2">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input 
                 type="text" 
                 placeholder="Search (try 'User Panel')..." 
@@ -1663,7 +1755,12 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
                   setShowAdminSearchResults(true);
                 }}
                 onFocus={() => setShowAdminSearchResults(true)}
-                className="pl-10 pr-4 py-2 bg-slate-100 border-none rounded-full text-sm w-64 focus:ring-2 focus:ring-indigo-500 transition-all outline-none"
+                className={cn(
+                  "pl-10 pr-4 py-2 rounded-xl text-sm w-64 focus:ring-2 transition-all outline-none",
+                  isCosmosDark
+                    ? "bg-[#171722] border border-white/[0.07] text-[#f4f4f8] placeholder-[#6c6c86] focus:ring-[#7c6cf6]"
+                    : "bg-slate-100 border-none focus:ring-indigo-500"
+                )}
               />
               
               <AnimatePresence>
@@ -2042,17 +2139,20 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
                         <AreaChart data={salesData}>
                           <defs>
                             <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                              <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.1}/>
-                              <stop offset="95%" stopColor="#4f46e5" stopOpacity={0}/>
+                              <stop offset="5%" stopColor={isCosmosDark ? "#8b7cf8" : "#4f46e5"} stopOpacity={isCosmosDark ? 0.38 : 0.1}/>
+                              <stop offset="95%" stopColor={isCosmosDark ? "#8b7cf8" : "#4f46e5"} stopOpacity={0}/>
                             </linearGradient>
                           </defs>
-                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                          <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 12}} dy={10} />
-                          <YAxis axisLine={false} tickLine={false} tick={{fill: '#94a3b8', fontSize: 12}} />
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isCosmosDark ? "rgba(255,255,255,0.06)" : "#f1f5f9"} />
+                          <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: isCosmosDark ? '#8b8ba6' : '#94a3b8', fontSize: 12}} dy={10} />
+                          <YAxis axisLine={false} tickLine={false} tick={{fill: isCosmosDark ? '#8b8ba6' : '#94a3b8', fontSize: 12}} />
                           <Tooltip 
-                            contentStyle={{ backgroundColor: '#fff', borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
+                            contentStyle={isCosmosDark
+                              ? { backgroundColor: '#12121a', borderRadius: '12px', border: '1px solid rgba(139,124,248,0.35)', color: '#f4f4f8', boxShadow: '0 12px 24px -4px rgb(0 0 0 / 0.5)' }
+                              : { backgroundColor: '#fff', borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }
+                            }
                           />
-                          <Area type="monotone" dataKey="revenue" stroke="#4f46e5" strokeWidth={3} fillOpacity={1} fill="url(#colorRevenue)" />
+                          <Area type="monotone" dataKey="revenue" stroke={isCosmosDark ? "#8b7cf8" : "#4f46e5"} strokeWidth={3} fillOpacity={1} fill="url(#colorRevenue)" />
                         </AreaChart>
                       </ResponsiveContainer>
                     </div>
