@@ -507,6 +507,20 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
     }
   };
 
+  const getSafeUserApiErrorMessage = (resultPayload: any): string => {
+    const rawErr = String(resultPayload?.error || '').trim();
+    const isLowProviderBal = Boolean(
+      resultPayload?.isProviderBalanceLow ||
+      resultPayload?.data?._providerMeta?.isProviderBalanceLow ||
+      resultPayload?._providerMeta?.isProviderBalanceLow ||
+      /insufficient|low balance|no balance|recharge|credit|not enough fund|ব্যালেন্স|টাকা নেই|অপর্যাপ্ত/i.test(rawErr)
+    );
+    if (isLowProviderBal) {
+      return 'সার্ভারটি সাময়িকভাবে ব্যস্ত বা মেইনটেন্যান্সে আছে। দয়া করে কিছুক্ষণ পর আবার চেষ্টা করুন অথবা অ্যাডমিনের সাথে যোগাযোগ করুন।';
+    }
+    return `API Error: ${rawErr || 'Unknown error'}`;
+  };
+
   const sendAdminNotifications = async (message: string) => {
     // 1. Send SMS (Existing)
     try {
@@ -3118,7 +3132,7 @@ Mobile-
                                       setAutoSignNid('');
                                       alert('Auto Sign Copy generated successfully via API!');
                                     } else {
-                                      alert(`API Error: ${result.error}`);
+                                      alert(getSafeUserApiErrorMessage(result));
                                     }
                                   } catch (error) {
                                     alert('Failed to connect to API');
@@ -3403,7 +3417,7 @@ Mobile-
                                       setInfoDob('');
                                       alert('Information & Biometric verified successfully via API!');
                                     } else {
-                                      alert(`API Error: ${result.error || 'Unknown error'}`);
+                                      alert(getSafeUserApiErrorMessage(result));
                                     }
                                   } catch (error: any) {
                                     alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
@@ -3663,7 +3677,7 @@ Mobile-
                                       setPhotoNid('');
                                       setPhotoDob('');
                                     } else {
-                                      alert(`API Error: ${result.error || 'Unknown error'}`);
+                                      alert(getSafeUserApiErrorMessage(result));
                                     }
                                   } catch (error: any) {
                                     alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
@@ -3925,7 +3939,7 @@ Mobile-
                                       setAutoNidDob('');
                                       alert('Auto NID generated successfully via API!');
                                     } else {
-                                      alert(`API Error: ${result.error || 'Unknown error'}`);
+                                      alert(getSafeUserApiErrorMessage(result));
                                     }
                                   } catch (error: any) {
                                     alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
@@ -4210,7 +4224,7 @@ Mobile-
                                       setVoterAreaInput('');
                                       alert('ভোটার লিস্ট সফলভাবে ডাউনলোড করা হয়েছে!');
                                     } else {
-                                      alert(`API Error: ${result.error || 'Unknown error'}`);
+                                      alert(getSafeUserApiErrorMessage(result));
                                     }
                                   } catch (error: any) {
                                     alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
@@ -4417,7 +4431,7 @@ Mobile-
                                       }
                                       setTinCertInput('');
                                     } else {
-                                      alert(`API Error: ${result.error || 'Unknown error'}`);
+                                      alert(getSafeUserApiErrorMessage(result));
                                     }
                                   } catch (error: any) {
                                     alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
@@ -4642,7 +4656,7 @@ Mobile-
                                         setNidPassToken('');
                                         alert('NID User Pass Set সফলভাবে সম্পন্ন হয়েছে!');
                                       } else {
-                                        alert(`API Error: ${result.error || 'Unknown error'}`);
+                                        alert(getSafeUserApiErrorMessage(result));
                                       }
                                     } catch (error: any) {
                                       alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
@@ -4901,7 +4915,7 @@ Mobile-
                                         setNidVerifyNumber('');
                                         setNidVerifyDob('');
                                       } else {
-                                        alert(`API Error: ${result.error || 'Unknown error'}`);
+                                        alert(getSafeUserApiErrorMessage(result));
                                       }
                                     } catch (error: any) {
                                       alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
@@ -5192,7 +5206,7 @@ Mobile-
                                         setNidToTinNid('');
                                         setNidToTinDob('');
                                       } else {
-                                        alert(`API Error: ${result.error || 'Unknown error'}`);
+                                        alert(getSafeUserApiErrorMessage(result));
                                       }
                                     } catch (error: any) {
                                       alert(`Failed to connect to API: ${error?.message || 'Network error'}`);
@@ -5429,7 +5443,7 @@ Mobile-
                                         setNagadPinResetMobile('');
                                         alert('নগদ পিন রিসেট রিকোয়েস্ট সফলভাবে পাঠানো হয়েছে!');
                                       } else {
-                                        alert(`API Error: ${result.error || 'Unknown error'}`);
+                                        alert(getSafeUserApiErrorMessage(result));
                                       }
                                     } catch (error: any) {
                                       alert(`Failed to connect to API: ${error?.message || 'Network error'}`);

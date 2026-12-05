@@ -834,16 +834,43 @@ export async function getApp() {
       d?.remaining_balance,
       m?.balance
     );
-    const combinedErr = String(
+    const rawCombined = String(
       errorText || parsedJson?.message || parsedJson?.error || ""
-    ).toLowerCase();
+    );
+    const normalizedErr = rawCombined.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)));
+    const combinedErr = normalizedErr.toLowerCase();
+    let finalDetectedBalance = detectedBalance;
+    if (finalDetectedBalance === undefined && /ব্যালেন্স|balance/i.test(combinedErr)) {
+      const mBal = combinedErr.match(/(?:ব্যালেন্স|balance)[^0-9]{0,20}([0-9]+(?:\.[0-9]+)?)/i);
+      if (mBal) {
+        const parsedBal = Number(mBal[1]);
+        if (Number.isFinite(parsedBal) && parsedBal >= 0 && parsedBal < 1000000) {
+          finalDetectedBalance = parsedBal;
+        }
+      }
+    }
     const isProviderBalanceLow =
-      /insufficient|low balance|no balance|recharge|credit|not enough fund|ব্যালেন্স|টাকা নেই/i.test(combinedErr) ||
-      (detectedBalance !== undefined && detectedBalance <= 0);
+      /insufficient|low balance|no balance|recharge|credit|not enough fund|ব্যালেন্স|টাকা নেই|অপর্যাপ্ত/i.test(combinedErr) ||
+      (finalDetectedBalance !== undefined && finalDetectedBalance <= 0);
     return {
       ...(detectedCost !== undefined ? { detectedCost } : {}),
-      ...(detectedBalance !== undefined ? { detectedBalance } : {}),
+      ...(finalDetectedBalance !== undefined ? { detectedBalance: finalDetectedBalance } : {}),
       ...(isProviderBalanceLow ? { isProviderBalanceLow: true } : {})
+    };
+  };
+
+  const buildSafeProviderErrorResponse = (parsedJson: any, fallbackError: string) => {
+    const rawMsg = String(parsedJson?.message || parsedJson?.error || fallbackError || "Service unavailable").trim();
+    const providerMeta = extractProviderMeta(parsedJson, rawMsg);
+    const safeError = providerMeta.isProviderBalanceLow
+      ? "সার্ভারটি সাময়িকভাবে ব্যস্ত বা মেইনটেন্যান্সে আছে। দয়া করে কিছুক্ষণ পর আবার চেষ্টা করুন অথবা অ্যাডমিনের সাথে যোগাযোগ করুন।"
+      : rawMsg;
+    return {
+      success: false,
+      error: safeError,
+      details: providerMeta.isProviderBalanceLow ? undefined : (parsedJson?.errors || undefined),
+      _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
+      isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
     };
   };
 
@@ -1026,14 +1053,9 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
-        const providerMeta = extractProviderMeta(parsedJson);
-        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
-          success: false,
-          error: parsedJson?.message || parsedJson?.error || "Server Copy API returned an error",
-          details: parsedJson?.errors || undefined,
-          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
-          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
-        });
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json(
+          buildSafeProviderErrorResponse(parsedJson, "Server Copy API returned an error")
+        );
       }
 
       const payload = parsedJson?.data ?? parsedJson;
@@ -1221,14 +1243,9 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
-        const providerMeta = extractProviderMeta(parsedJson);
-        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
-          success: false,
-          error: parsedJson?.message || parsedJson?.error || "Auto NID API returned an error",
-          details: parsedJson?.errors || undefined,
-          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
-          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
-        });
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json(
+          buildSafeProviderErrorResponse(parsedJson, "Auto NID API returned an error")
+        );
       }
 
       const payload = parsedJson?.data ?? parsedJson;
@@ -1496,14 +1513,9 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
-        const providerMeta = extractProviderMeta(parsedJson);
-        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
-          success: false,
-          error: parsedJson?.message || parsedJson?.error || "Info Verification / Biometric Checker API returned an error",
-          details: parsedJson?.errors || undefined,
-          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
-          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
-        });
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json(
+          buildSafeProviderErrorResponse(parsedJson, "Info Verification / Biometric Checker API returned an error")
+        );
       }
 
       const payload = parsedJson?.data ?? parsedJson;
@@ -1742,14 +1754,9 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
-        const providerMeta = extractProviderMeta(parsedJson);
-        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
-          success: false,
-          error: parsedJson?.message || parsedJson?.error || "Voter List API returned an error",
-          details: parsedJson?.errors || undefined,
-          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
-          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
-        });
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json(
+          buildSafeProviderErrorResponse(parsedJson, "Voter List API returned an error")
+        );
       }
 
       const payload = parsedJson?.data ?? parsedJson;
@@ -1936,11 +1943,9 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
-        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
-          success: false,
-          error: parsedJson?.message || parsedJson?.error || "TIN Certificate API returned an error",
-          details: parsedJson?.errors || undefined
-        });
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json(
+          buildSafeProviderErrorResponse(parsedJson, "TIN Certificate API returned an error")
+        );
       }
 
       const payload = parsedJson?.data ?? parsedJson;
@@ -2171,14 +2176,9 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
-        const providerMeta = extractProviderMeta(parsedJson);
-        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
-          success: false,
-          error: parsedJson?.message || parsedJson?.error || "NID User Pass Set API returned an error",
-          details: parsedJson?.errors || undefined,
-          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
-          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
-        });
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json(
+          buildSafeProviderErrorResponse(parsedJson, "NID User Pass Set API returned an error")
+        );
       }
 
       const payload = parsedJson?.data ?? parsedJson;
@@ -2371,14 +2371,9 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
-        const providerMeta = extractProviderMeta(parsedJson);
-        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
-          success: false,
-          error: parsedJson?.message || parsedJson?.error || "Server Copy (NID Verify) API returned an error",
-          details: parsedJson?.errors || undefined,
-          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
-          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
-        });
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json(
+          buildSafeProviderErrorResponse(parsedJson, "Server Copy (NID Verify) API returned an error")
+        );
       }
 
       const payload = parsedJson?.data ?? parsedJson;
@@ -2613,14 +2608,9 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
-        const providerMeta = extractProviderMeta(parsedJson);
-        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
-          success: false,
-          error: parsedJson?.message || parsedJson?.error || "NID to TIN Checker API returned an error",
-          details: parsedJson?.errors || undefined,
-          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
-          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
-        });
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json(
+          buildSafeProviderErrorResponse(parsedJson, "NID to TIN Checker API returned an error")
+        );
       }
 
       const payload = parsedJson?.data ?? parsedJson;
@@ -2844,14 +2834,9 @@ export async function getApp() {
       }
 
       if (apiRes.status >= 400 || parsedJson?.status === "error" || parsedJson?.success === false) {
-        const providerMeta = extractProviderMeta(parsedJson);
-        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json({
-          success: false,
-          error: parsedJson?.message || parsedJson?.error || "Nagad PIN Reset API returned an error",
-          details: parsedJson?.errors || undefined,
-          _providerMeta: Object.keys(providerMeta).length ? providerMeta : undefined,
-          isProviderBalanceLow: providerMeta.isProviderBalanceLow || undefined
-        });
+        return res.status(apiRes.status >= 400 ? apiRes.status : 400).json(
+          buildSafeProviderErrorResponse(parsedJson, "Nagad PIN Reset API returned an error")
+        );
       }
 
       const payload = parsedJson?.data ?? parsedJson;
