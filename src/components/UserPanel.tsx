@@ -4043,7 +4043,8 @@ Mobile-
                             <p className="text-center text-sm text-slate-600">ভোটার তথ্য অনুসন্ধানের জন্য ফরমটি পূরণ করুন।</p>
                             <button 
                               onClick={() => setSmartVoterModalOpen(true)}
-                              className="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2"
+                              disabled={!(products.find(p => Number(p.id) === 105)?.isActive ?? true)}
+                              className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-slate-400 disabled:cursor-not-allowed text-white font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2"
                             >
                               <Search className="w-5 h-5" />
                               অনুসন্ধান করুন (৳{calculatePrice(products.find(p => Number(p.id) === 105)?.price ?? 50, products.find(p => Number(p.id) === 105))})

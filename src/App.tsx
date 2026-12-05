@@ -834,19 +834,6 @@ export default function App() {
     const initializeProducts = async () => {
       // For admins, we allow re-running if not synced yet to ensure DB updates
       if (initializationRef.current.products && (userProfile?.role !== 'admin' || initializationRef.current.synced)) return;
-
-      const cachedProductsRaw = localStorage.getItem('cached_portal_products');
-      const cachedProductsTs = Number(localStorage.getItem('cached_portal_products_ts') || '0');
-      const isProductsCacheFresh = Boolean(cachedProductsRaw && Date.now() - cachedProductsTs < 180000);
-      const isAdminSyncedCached = localStorage.getItem('products_admin_synced') === 'true';
-
-      if (isProductsCacheFresh && (userProfile?.role !== 'admin' || isAdminSyncedCached)) {
-        initializationRef.current.products = true;
-        if (userProfile?.role === 'admin') {
-          initializationRef.current.synced = true;
-        }
-        return;
-      }
       
       const getAdminProductOverrides = (): Record<number, Partial<Product>> => {
         try {
@@ -1079,11 +1066,11 @@ export default function App() {
       
       setShowSuccess(true);
 
-      // 3. Sync to Firestore with quota resilience
+      // 3. Sync directly to Firestore (minimal merge payload so large fields never block status/price toggles)
       try {
         const productRef = doc(db, 'products', id.toString());
         const { icon, ...serializableUpdates } = updates;
-        const cleanUpdates: any = {};
+        const cleanUpdates: any = { id: Number(id) };
         Object.entries(serializableUpdates).forEach(([key, value]) => {
           if (value === undefined) {
             cleanUpdates[key] = null;
@@ -1092,16 +1079,20 @@ export default function App() {
           }
         });
 
-        const existingProd = products.find(p => Number(p.id) === Number(id));
-        const baseFields: any = existingProd
-          ? (() => {
-              const { icon: _baseIcon, ...rest } = existingProd;
-              return JSON.parse(JSON.stringify(rest));
-            })()
-          : { id };
-        await setDoc(productRef, { ...baseFields, ...cleanUpdates }, { merge: true });
+        await setDoc(productRef, cleanUpdates, { merge: true });
+
+        // Clear synced override from localStorage so local state never diverges from Firestore
+        try {
+          const raw = localStorage.getItem('admin_product_overrides');
+          if (raw) {
+            const overrides = JSON.parse(raw);
+            delete overrides[id];
+            localStorage.setItem('admin_product_overrides', JSON.stringify(overrides));
+          }
+        } catch (_) {}
       } catch (dbError: any) {
-        console.warn('Firestore updateProduct sync notice (using local overrides):', dbError?.message || dbError);
+        console.error('Firestore updateProduct sync failed:', dbError?.message || dbError);
+        alert('সার্ভারে আপডেট সেভ করা যায়নি (' + (dbError?.message || 'Network/Quota error') + ')। অনুগ্রহ করে আবার চেষ্টা করুন।');
       }
     } catch (error) {
       console.error("updateProduct error:", error);
