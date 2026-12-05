@@ -8,12 +8,20 @@ import multer from "multer";
 import FormData from "form-data";
 import nodemailer from "nodemailer";
 import dns from "dns/promises";
-import { initializeApp, getApps, getApp as getFirebaseApp } from "firebase/app";
-import { getFirestore, collection, query, where, getDocs, doc, getDoc, addDoc, updateDoc, serverTimestamp } from "firebase/firestore";
-import firebaseConfig from "./firebase-applet-config.json";
-
-const fbApp = getApps().length ? getFirebaseApp() : initializeApp(firebaseConfig);
-const db = getFirestore(fbApp, firebaseConfig.firestoreDatabaseId);
+import {
+  serverDb as db,
+  collection,
+  query,
+  where,
+  getDocs,
+  doc,
+  getDoc,
+  addDoc,
+  updateDoc,
+  serverTimestamp,
+  executeSupabaseDbOp,
+  isSupabaseConfigured,
+} from "./supabaseDbServer.ts";
 
 dotenv.config();
 
@@ -149,6 +157,20 @@ export async function getApp() {
   app.use(express.json({ limit: '50mb' }));
   app.use(express.urlencoded({ limit: '50mb', extended: true }));
   app.use('/uploads', express.static(uploadsDir));
+
+  // Database Gateway Endpoint (Supabase primary; automatic Firestore fallback if env vars unset)
+  app.post("/api/db", async (req, res) => {
+    try {
+      const payload = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+      const data = await executeSupabaseDbOp(payload);
+      return res.json({ success: true, data });
+    } catch (error: any) {
+      const msg = error?.message || "Database operation failed";
+      const status = msg.startsWith("Invalid ") || msg.includes("required") || msg.startsWith("Unsupported ") ? 400 : 500;
+      console.error("[/api/db] error:", msg);
+      return res.status(status).json({ success: false, error: msg });
+    }
+  });
 
   // API Route for sending SMS
   app.post("/api/send-sms", async (req, res) => {
@@ -3397,6 +3419,16 @@ export async function getApp() {
     } catch (error: any) {
       res.status(500).json({ success: false, error: "Internal server error" });
     }
+  });
+
+  // Never fall through to SPA HTML on unknown /api/* routes
+  app.all("/api/*", (_req, res) => {
+    res.status(404).json({ success: false, error: "API endpoint not found" });
+  });
+
+  // Never fall through to SPA HTML on unknown /api/* routes
+  app.all("/api/*", (_req, res) => {
+    res.status(404).json({ success: false, error: "API endpoint not found" });
   });
 
   // Vite middleware for development
