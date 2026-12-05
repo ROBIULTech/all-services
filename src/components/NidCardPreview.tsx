@@ -362,15 +362,15 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
               overflow: 'hidden'
             }}
           >
-            {/* Front Header (62px height) */}
+            {/* Front Header (Exact 64px height matching reference aspect ratio) */}
             <div
               style={{
-                height: '62px',
+                height: '64px',
                 boxSizing: 'border-box',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '4px',
-                padding: '4px 8px 3px 5px',
+                gap: '6px',
+                padding: '5px 10px 5px 7px',
                 borderBottom: '1.4px solid #000000',
                 backgroundColor: '#ffffff'
               }}
@@ -378,14 +378,15 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
               <img
                 src="/nid-assets/govt-seal.png"
                 alt="Bangladesh Government Seal"
-                style={{ width: '38px', height: '38px', objectFit: 'contain', display: 'block', flexShrink: 0 }}
+                style={{ width: '36px', height: '36px', objectFit: 'contain', display: 'block', flexShrink: 0 }}
               />
               <div style={{ flex: 1, textAlign: 'center', lineHeight: 1.15 }}>
                 <div
                   style={{
-                    fontSize: '15.5px',
+                    fontSize: '16.5px',
                     fontWeight: 400,
                     color: '#000000',
+                    lineHeight: 1.15,
                     fontFamily: "'Kalpurush', 'SolaimanLipi', 'Nikosh', sans-serif"
                   }}
                 >
@@ -395,18 +396,19 @@ export const NidCardPreview: React.FC<NidCardPreviewProps> = ({
                   style={{
                     fontSize: '9.8px',
                     fontWeight: 400,
-                    color: '#007700',
+                    color: '#007a00',
                     fontFamily: 'Arial, Helvetica, sans-serif',
-                    marginTop: '2px'
+                    whiteSpace: 'nowrap',
+                    marginTop: '3px'
                   }}
                 >
                   Government of the People&apos;s Republic of Bangladesh
                 </div>
-                <div style={{ fontSize: '10.3px', fontWeight: 400, marginTop: '1px' }}>
-                  <span style={{ color: '#ff0000', fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '9.8px' }}>
+                <div style={{ fontSize: '9.6px', fontWeight: 400, marginTop: '2.5px', whiteSpace: 'nowrap' }}>
+                  <span style={{ color: '#ff0000', fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '9.6px' }}>
                     National ID Card
                   </span>
-                  <span style={{ color: '#000000', fontFamily: "'Kalpurush', 'SolaimanLipi', sans-serif" }}>
+                  <span style={{ color: '#000000', fontFamily: "'Kalpurush', 'SolaimanLipi', 'Nikosh', sans-serif" }}>
                     {' '}
                     / জাতীয় পরিচয় পত্র
                   </span>
