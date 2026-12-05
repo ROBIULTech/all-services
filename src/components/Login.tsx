@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { LogIn, ShieldCheck, Shield, Mail, Lock, ArrowLeft, Eye, EyeOff, CheckCircle, MessageSquare, Clock, Monitor, Smartphone, Download, Bookmark, AlertCircle, Send, Check } from 'lucide-react';
-import { signInWithPopup, googleProvider, auth, db, doc, getDoc, setDoc, serverTimestamp, query, where, collection, getDocs, signInAnonymously, RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult, signOut } from '../firebase';
+import { signInWithPopup, googleProvider, auth, db, doc, getDoc, setDoc, serverTimestamp, query, where, collection, getDocs, limit, signInAnonymously, RecaptchaVerifier, signInWithPhoneNumber, ConfirmationResult, signOut } from '../firebase';
 import { motion } from 'motion/react';
 import { Logo } from './Logo';
 import { GlobalSettings } from '../types';
@@ -226,7 +226,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
         }
       }
 
-      const qPhone = query(collection(db, 'users'), where('whatsapp', '==', validation.formatted));
+      const qPhone = query(collection(db, 'users'), where('whatsapp', '==', validation.formatted), limit(1));
       const phoneSnap = await getDocs(qPhone);
       if (!phoneSnap.empty) {
         setError('এই নম্বরটি দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে! একই নম্বরে দুটি অ্যাকাউন্ট খোলা যাবে না।');
@@ -339,12 +339,12 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
         if (foundEmail) return true;
       }
 
-      const qEmail = query(collection(db, 'users'), where('email', '==', cleanEmail));
+      const qEmail = query(collection(db, 'users'), where('email', '==', cleanEmail), limit(1));
       const emailSnap = await getDocs(qEmail);
       if (!emailSnap.empty) return true;
 
       if (email.trim() && email.trim() !== cleanEmail) {
-        const qEmailExact = query(collection(db, 'users'), where('email', '==', email.trim()));
+        const qEmailExact = query(collection(db, 'users'), where('email', '==', email.trim()), limit(1));
         const exactSnap = await getDocs(qEmailExact);
         if (!exactSnap.empty) return true;
       }
@@ -449,13 +449,13 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
         
         // 1. Verify in Firestore (search both lowercase and original)
         let profileData: any = null;
-        const qLower = query(collection(db, 'users'), where('email', '==', lowerEmail));
+        const qLower = query(collection(db, 'users'), where('email', '==', lowerEmail), limit(1));
         const snapLower = await getDocs(qLower);
 
         if (!snapLower.empty) {
           profileData = snapLower.docs[0].data();
         } else {
-          const qExact = query(collection(db, 'users'), where('email', '==', cleanEmail));
+          const qExact = query(collection(db, 'users'), where('email', '==', cleanEmail), limit(1));
           const snapExact = await getDocs(qExact);
           if (!snapExact.empty) {
             profileData = snapExact.docs[0].data();
@@ -538,14 +538,14 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
 
         // 2. Check if email already used in Firestore
         try {
-          const qEmail = query(collection(db, 'users'), where('email', '==', cleanEmail));
+          const qEmail = query(collection(db, 'users'), where('email', '==', cleanEmail), limit(1));
           const emailSnap = await getDocs(qEmail);
           if (!emailSnap.empty) {
             throw new Error('এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা রয়েছে। অন্য ইমেইল ব্যবহার করুন বা লগইন করুন।');
           }
 
           // Check if WhatsApp number already used by another user
-          const qPhone = query(collection(db, 'users'), where('whatsapp', '==', phoneValidation.formatted));
+          const qPhone = query(collection(db, 'users'), where('whatsapp', '==', phoneValidation.formatted), limit(1));
           const phoneSnap = await getDocs(qPhone);
           if (!phoneSnap.empty) {
             throw new Error('এই হোয়াটসঅ্যাপ নম্বর দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে! একই নম্বরে দুটি অ্যাকাউন্ট খোলা যাবে না।');

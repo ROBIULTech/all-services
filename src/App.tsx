@@ -304,7 +304,25 @@ export default function App() {
     } catch (_) {}
     return [];
   });
-  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [products, setProducts] = useState<Product[]>(() => {
+    try {
+      const cached = localStorage.getItem('cached_portal_products');
+      if (cached) {
+        const parsed = JSON.parse(cached) as Product[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map(cp => {
+            const base = initialProducts.find(ip => Number(ip.id) === Number(cp.id));
+            return {
+              ...(base || {}),
+              ...cp,
+              icon: base?.icon || FileText,
+            } as Product;
+          });
+        }
+      }
+    } catch (_) {}
+    return initialProducts;
+  });
 
   useEffect(() => {
     if (userProfile?.themeColor) {
@@ -396,7 +414,13 @@ export default function App() {
       if (sessionUnsub) sessionUnsub();
     };
   }, [user, loading]);
-  const [trashItems, setTrashItems] = useState<TrashItem[]>([]);
+  const [trashItems, setTrashItems] = useState<TrashItem[]>(() => {
+    try {
+      const cached = localStorage.getItem('cached_admin_trash');
+      if (cached) return JSON.parse(cached);
+    } catch (_) {}
+    return [];
+  });
   const [showSuccess, setShowSuccess] = useState(false);
   const [successMessage, setSuccessMessage] = useState({ title: '', message: '' });
   const initializationRef = useRef({
@@ -810,6 +834,19 @@ export default function App() {
     const initializeProducts = async () => {
       // For admins, we allow re-running if not synced yet to ensure DB updates
       if (initializationRef.current.products && (userProfile?.role !== 'admin' || initializationRef.current.synced)) return;
+
+      const cachedProductsRaw = localStorage.getItem('cached_portal_products');
+      const cachedProductsTs = Number(localStorage.getItem('cached_portal_products_ts') || '0');
+      const isProductsCacheFresh = Boolean(cachedProductsRaw && Date.now() - cachedProductsTs < 180000);
+      const isAdminSyncedCached = localStorage.getItem('products_admin_synced') === 'true';
+
+      if (isProductsCacheFresh && (userProfile?.role !== 'admin' || isAdminSyncedCached)) {
+        initializationRef.current.products = true;
+        if (userProfile?.role === 'admin') {
+          initializationRef.current.synced = true;
+        }
+        return;
+      }
       
       const getAdminProductOverrides = (): Record<number, Partial<Product>> => {
         try {
@@ -859,7 +896,9 @@ export default function App() {
           const mergedProducts = mergeWithInitialProducts(productsData);
           setProducts(mergedProducts);
           try {
-            localStorage.setItem('cached_portal_products', JSON.stringify(mergedProducts));
+            const serializable = mergedProducts.map(({ icon, ...rest }) => rest);
+            localStorage.setItem('cached_portal_products', JSON.stringify(serializable));
+            localStorage.setItem('cached_portal_products_ts', String(Date.now()));
           } catch (_) {}
           initializationRef.current.products = true;
         } else {
@@ -867,7 +906,9 @@ export default function App() {
           const fallback = applyProductOverrides(initialProducts);
           setProducts(fallback);
           try {
-            localStorage.setItem('cached_portal_products', JSON.stringify(fallback));
+            const serializable = fallback.map(({ icon, ...rest }) => rest);
+            localStorage.setItem('cached_portal_products', JSON.stringify(serializable));
+            localStorage.setItem('cached_portal_products_ts', String(Date.now()));
           } catch (_) {}
           initializationRef.current.products = true;
         }
@@ -891,12 +932,17 @@ export default function App() {
               const data = doc.data() as Product;
               updatedProducts.push({ ...data, id: Number(doc.id) || data.id });
             });
-            const merged = applyProductOverrides(updatedProducts);
+            const merged = mergeWithInitialProducts(updatedProducts);
             setProducts(merged);
             try {
-              localStorage.setItem('cached_portal_products', JSON.stringify(merged));
+              const serializable = merged.map(({ icon, ...rest }) => rest);
+              localStorage.setItem('cached_portal_products', JSON.stringify(serializable));
+              localStorage.setItem('cached_portal_products_ts', String(Date.now()));
             } catch (_) {}
           }
+          try {
+            localStorage.setItem('products_admin_synced', 'true');
+          } catch (_) {}
           initializationRef.current.synced = true;
           initializationRef.current.products = true;
         }
@@ -924,8 +970,14 @@ export default function App() {
   // Removed the second useEffect that was redundant with initializeProducts
 
   // Optimized Admin Data Fetching to save quota
-  const fetchAdminData = async () => {
-    if (loading || userProfile?.role !== 'admin' || isAdminViewingUserPanel) return;
+  const fetchAdminData = async (forceRefresh = false) => {
+    if (loading || (userProfile?.role !== 'admin' && userProfile?.role !== 'sub-admin') || isAdminViewingUserPanel) return;
+
+    const cachedAdminTs = Number(localStorage.getItem('cached_admin_data_ts') || '0');
+    const isFreshAdminCache = !forceRefresh && orders.length > 0 && allUsers.length > 0 && (Date.now() - cachedAdminTs < 120000);
+    if (isFreshAdminCache) {
+      return;
+    }
 
     console.log('Fetching admin dashboard data manually to save Firestore quota...');
     try {
@@ -947,6 +999,9 @@ export default function App() {
       const trashSnap = await getDocs(qTrash);
       const trashData = trashSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as TrashItem));
       setTrashItems(trashData);
+      try {
+        localStorage.setItem('cached_admin_trash', JSON.stringify(trashData));
+      } catch (_) {}
 
       // 3. Fetch Users
       const qUsers = query(
@@ -966,6 +1021,7 @@ export default function App() {
       setAllUsers(usersData);
       try {
         localStorage.setItem('cached_admin_users', JSON.stringify(usersData));
+        localStorage.setItem('cached_admin_data_ts', String(Date.now()));
       } catch (_) {}
       
     } catch (error: any) {
@@ -989,10 +1045,11 @@ export default function App() {
   };
 
   useEffect(() => {
-    // Fetch admin data automatically whenever admin is active and either orders or users are empty
-    if (!loading && userProfile?.role === 'admin' && !isAdminViewingUserPanel) {
-      if (orders.length === 0 || allUsers.length === 0) {
-        fetchAdminData();
+    // Fetch admin data automatically if empty or cache is older than 2 minutes
+    if (!loading && (userProfile?.role === 'admin' || userProfile?.role === 'sub-admin') && !isAdminViewingUserPanel) {
+      const cachedAdminTs = Number(localStorage.getItem('cached_admin_data_ts') || '0');
+      if (orders.length === 0 || allUsers.length === 0 || Date.now() - cachedAdminTs >= 120000) {
+        fetchAdminData(false);
       }
     }
   }, [userProfile?.role, loading, isAdminViewingUserPanel]);
@@ -1015,6 +1072,7 @@ export default function App() {
         try {
           const serializable = nextProducts.map(({ icon, ...rest }) => rest);
           localStorage.setItem('cached_portal_products', JSON.stringify(serializable));
+          localStorage.setItem('cached_portal_products_ts', String(Date.now()));
         } catch (_) {}
         return nextProducts;
       });
@@ -1079,11 +1137,19 @@ export default function App() {
       await setDoc(productRef, newProductDoc);
       
       // Update local state instantly
-      setProducts(prevProducts => [...prevProducts, {
-        ...(productData as Product),
-        id: newId,
-        isActive: true
-      }]);
+      setProducts(prevProducts => {
+        const nextProducts = [...prevProducts, {
+          ...(productData as Product),
+          id: newId,
+          isActive: true
+        }];
+        try {
+          const serializable = nextProducts.map(({ icon, ...rest }) => rest);
+          localStorage.setItem('cached_portal_products', JSON.stringify(serializable));
+          localStorage.setItem('cached_portal_products_ts', String(Date.now()));
+        } catch (_) {}
+        return nextProducts;
+      });
       
       setShowSuccess(true);
     } catch (error) {
@@ -1151,6 +1217,15 @@ export default function App() {
     try {
       const productRef = doc(db, 'products', id.toString());
       await deleteDoc(productRef);
+      setProducts(prevProducts => {
+        const nextProducts = prevProducts.filter(p => Number(p.id) !== Number(id));
+        try {
+          const serializable = nextProducts.map(({ icon, ...rest }) => rest);
+          localStorage.setItem('cached_portal_products', JSON.stringify(serializable));
+          localStorage.setItem('cached_portal_products_ts', String(Date.now()));
+        } catch (_) {}
+        return nextProducts;
+      });
       setShowSuccess(true);
     } catch (error) {
       console.error('Error deleting product:', error);
@@ -1158,7 +1233,13 @@ export default function App() {
     }
   };
 
-  const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
+  const [allUsers, setAllUsers] = useState<UserProfile[]>(() => {
+    try {
+      const cached = localStorage.getItem('cached_admin_users');
+      if (cached) return JSON.parse(cached);
+    } catch (_) {}
+    return [];
+  });
 
   const updateOrderStatus = async (orderId: string, status: Order['status'], note: string, resultFile?: string, successLink?: string, oneTimeDownload?: boolean) => {
     try {
@@ -1441,7 +1522,13 @@ export default function App() {
     try {
       const userRef = doc(db, 'users', uid);
       await updateDoc(userRef, updates);
-      setAllUsers(prev => prev.map(u => u.uid === uid ? { ...u, ...updates } : u));
+      setAllUsers(prev => {
+        const next = prev.map(u => u.uid === uid ? { ...u, ...updates } : u);
+        try {
+          localStorage.setItem('cached_admin_users', JSON.stringify(next));
+        } catch (_) {}
+        return next;
+      });
       setShowSuccess(true);
     } catch (error) {
       console.error('Error updating user:', error);
@@ -1554,7 +1641,7 @@ export default function App() {
         isAdminViewingUserPanel={isAdminViewingUserPanel}
         setIsAdminViewingUserPanel={setIsAdminViewingUserPanel}
         updateAdminProfile={updateUserProfile}
-        onRefreshData={fetchAdminData}
+        onRefreshData={() => fetchAdminData(true)}
         isSidebarOpen={isSidebarOpen}
         setIsSidebarOpen={setIsSidebarOpen}
         isDarkMode={isDarkMode}

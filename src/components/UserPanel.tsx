@@ -252,12 +252,17 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
   const [selectedThemeColor, setSelectedThemeColor] = useState(userProfile.themeColor || '#10b981');
   const [customColor, setCustomColor] = useState(userProfile.themeColor || '#10b981');
 
+  const fetchedHistoryUidRef = useRef<string>('');
+  const lastOrdersFetchRef = useRef<{ uid: string; ts: number }>({ uid: '', ts: 0 });
+
   useEffect(() => {
-    if (!userProfile?.uid) return;
+    if (!userProfile?.uid || activeTab !== 'settings') return;
+    if (fetchedHistoryUidRef.current === userProfile.uid) return;
 
     const fetchHistoryData = async () => {
       try {
-        // Fetch active sessions once
+        fetchedHistoryUidRef.current = userProfile.uid;
+        // Fetch active sessions once when opening settings
         const sessionsQ = query(
           collection(db, 'sessions'), 
           where('uid', '==', userProfile.uid), 
@@ -268,7 +273,7 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
         const sessionsData = sessionsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
         setSessions(sessionsData);
 
-        // Fetch login history once
+        // Fetch login history once when opening settings
         const historyQ = query(
           collection(db, 'login_history'), 
           where('uid', '==', userProfile.uid),
@@ -286,7 +291,7 @@ const UserPanel: React.FC<UserPanelProps & { isAdmin?: boolean; onBackToAdmin?: 
     };
 
     fetchHistoryData();
-  }, [userProfile?.uid]);
+  }, [userProfile?.uid, activeTab]);
 
   const handleUpdateThemeColor = async (color: string) => {
     try {
@@ -747,6 +752,20 @@ Mobile-
         return;
       }
 
+      // Skip repeated Firestore reads when switching tabs within 60 seconds
+      const now = Date.now();
+      const storedTs = Number(localStorage.getItem(`cached_user_orders_ts_${userProfile.uid}`) || '0');
+      const lastTs = Math.max(
+        lastOrdersFetchRef.current.uid === userProfile.uid ? lastOrdersFetchRef.current.ts : 0,
+        storedTs
+      );
+      const hasCachedOrders = orders.length > 0 || localStorage.getItem(`cached_user_orders_${userProfile.uid}`) !== null;
+      if (hasCachedOrders && now - lastTs < 60000) {
+        return;
+      }
+
+      lastOrdersFetchRef.current = { uid: userProfile.uid, ts: now };
+
       try {
         // Fetch active orders once
         const qOrders = query(
@@ -785,6 +804,10 @@ Mobile-
           const dateB = parseOrderDate(b.createdAt)?.getTime() || 0;
           return dateB - dateA;
         });
+
+        try {
+          localStorage.setItem(`cached_user_orders_ts_${userProfile.uid}`, String(Date.now()));
+        } catch (_) {}
 
         setOrders(prev => {
           const mergedMap = new Map<string, Order>();
