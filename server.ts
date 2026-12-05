@@ -1,6 +1,7 @@
 import express from "express";
 import path from "path";
 import fs from "fs";
+import crypto from "crypto";
 import cors from "cors";
 import axios from "axios";
 import dotenv from "dotenv";
@@ -294,25 +295,171 @@ export async function getApp() {
     "tmpmail.org", "tmpmail.net", "emailfake.com", "generator.email", "inboxbear.com"
   ]);
 
-  app.post("/api/verify-email", async (req, res) => {
-    const rawEmail = req.body?.email;
+  function getFirebaseProjectId(): string {
+    const envId = String(process.env.FIREBASE_PROJECT_ID || "").trim();
+    if (envId) return envId;
+    try {
+      const cfgPath = path.join(process.cwd(), "firebase-applet-config.json");
+      if (fs.existsSync(cfgPath)) {
+        const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf-8"));
+        if (cfg?.projectId) return String(cfg.projectId).trim();
+      }
+    } catch (_) {}
+    return "gen-lang-client-0379653939";
+  }
+
+  let cachedFirebaseCerts: Record<string, string> = {};
+  let cachedFirebaseCertsExpiresAt = 0;
+
+  async function fetchFirebasePublicCerts(forceRefresh = false): Promise<Record<string, string>> {
+    if (!forceRefresh && cachedFirebaseCertsExpiresAt > Date.now() && Object.keys(cachedFirebaseCerts).length > 0) {
+      return cachedFirebaseCerts;
+    }
+    const resp = await axios.get("https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com", {
+      timeout: 8000,
+    });
+    const cacheControl = String(resp.headers?.["cache-control"] || "");
+    const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+    const ttlMs = maxAgeMatch ? Number(maxAgeMatch[1]) * 1000 : 3600 * 1000;
+    cachedFirebaseCerts = resp.data || {};
+    cachedFirebaseCertsExpiresAt = Date.now() + ttlMs;
+    return cachedFirebaseCerts;
+  }
+
+  async function verifyFirebaseIdToken(idToken: string): Promise<Record<string, any> | null> {
+    try {
+      const token = String(idToken || "").trim();
+      const parts = token.split(".");
+      if (parts.length !== 3) return null;
+      const [headerB64, payloadB64, sigB64] = parts;
+      const header = JSON.parse(Buffer.from(headerB64, "base64url").toString("utf-8"));
+      const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf-8"));
+
+      const projectId = getFirebaseProjectId();
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (header?.alg !== "RS256" || typeof header?.kid !== "string" || !header.kid) return null;
+      if (payload?.aud !== projectId) return null;
+      if (payload?.iss !== `https://securetoken.google.com/${projectId}`) return null;
+      if (typeof payload?.sub !== "string" || !payload.sub) return null;
+      if (typeof payload?.exp !== "number" || payload.exp <= nowSec - 30) return null;
+      if (typeof payload?.iat !== "number" || payload.iat > nowSec + 300) return null;
+
+      let certs = await fetchFirebasePublicCerts(false);
+      let certPem = certs[header.kid];
+      if (!certPem) {
+        certs = await fetchFirebasePublicCerts(true);
+        certPem = certs[header.kid];
+      }
+      if (!certPem) return null;
+
+      const verifier = crypto.createVerify("RSA-SHA256");
+      verifier.update(`${headerB64}.${payloadB64}`);
+      verifier.end();
+      const isValidSig = verifier.verify(certPem, Buffer.from(sigB64, "base64url"));
+      if (!isValidSig) return null;
+      return payload;
+    } catch {
+      return null;
+    }
+  }
+
+  const SERVER_GOVT_OFFICIAL_PREFIXES = [
+    "01320", "01321", "01322", "0171337", "0171338", "0171339", "0171336", "0171329",
+    "017777", "01769", "01767", "01768", "01550", "01552", "01553", "01554",
+    "017290", "018192", "019192", "017007", "017084", "017096",
+  ];
+
+  function validateWhatsAppServer(
+    numberStr: string,
+    blacklistedNumbers: string[] = [],
+    blockGovtSeries = true
+  ): { isValid: boolean; formatted: string; error?: string; isGovtSuspect?: boolean; reason?: string } {
+    const raw = String(numberStr || "").trim();
+    const digits = raw.replace(/\D/g, "");
+    if (!digits || digits.length < 10) {
+      return { isValid: false, formatted: "", error: "অনুগ্রহ করে একটি সঠিক ও সক্রিয় হোয়াটসঅ্যাপ নম্বর লিখুন।" };
+    }
+    if (/^(\d)\1+$/.test(digits)) {
+      return { isValid: false, formatted: "", error: "ভুল বা ডামি নম্বর গ্রহণযোগ্য নয়! আপনার আসল হোয়াটসঅ্যাপ নম্বর দিন।" };
+    }
+    if (digits.includes("12345678") || digits.includes("98765432") || digits.includes("01234567")) {
+      return { isValid: false, formatted: "", error: "ধারাবাহিক ডামি নম্বর দেওয়া যাবে না। অরিজিনাল হোয়াটসঅ্যাপ নম্বর দিন।" };
+    }
+
+    let formattedNumber = digits;
+    if (digits.length === 13 && digits.startsWith("8801")) {
+      formattedNumber = digits.substring(2);
+    } else if (digits.length === 11 && digits.startsWith("01")) {
+      formattedNumber = digits;
+    }
+
+    const isBlacklisted = (blacklistedNumbers || []).some((b) => {
+      const cleanB = String(b || "").replace(/\D/g, "");
+      if (!cleanB) return false;
+      return formattedNumber.includes(cleanB) || cleanB.includes(formattedNumber);
+    });
+    if (isBlacklisted) {
+      return {
+        isValid: false,
+        formatted: formattedNumber,
+        error: "এই নম্বরটি সিস্টেম অ্যাডমিন দ্বারা নিষিদ্ধ (Blacklisted) করা হয়েছে!",
+      };
+    }
+
+    if (blockGovtSeries) {
+      const matchedGovt = SERVER_GOVT_OFFICIAL_PREFIXES.find((prefix) => formattedNumber.startsWith(prefix));
+      if (matchedGovt) {
+        return {
+          isValid: false,
+          formatted: formattedNumber,
+          isGovtSuspect: true,
+          reason: `প্রশাসন বা অফিশিয়াল CUG কোটা সিরিজ (${matchedGovt}) শনাক্ত হয়েছে`,
+          error: "প্রশাসনিক বা অফিশিয়াল সিইউজি (Official CUG) মোবাইল নম্বর দিয়ে রেজিস্ট্রেশন অনুমোদিত নয়।",
+        };
+      }
+    }
+
+    if (formattedNumber.length === 11 && formattedNumber.startsWith("01")) {
+      if (!["3", "4", "5", "6", "7", "8", "9"].includes(formattedNumber[2])) {
+        return { isValid: false, formatted: "", error: "বাংলাদেশের সঠিক মোবাইল অপারেটর কোড দিন।" };
+      }
+      return { isValid: true, formatted: formattedNumber };
+    }
+
+    if (raw.startsWith("+") && digits.length >= 10 && digits.length <= 15) {
+      return { isValid: true, formatted: "+" + digits };
+    }
+
+    return { isValid: false, formatted: "", error: "১১ ডিজিটের আসল ও সচল হোয়াটসঅ্যাপ নম্বর দিন।" };
+  }
+
+  async function validateEmailServerSide(rawEmail: unknown): Promise<{
+    httpStatus?: number;
+    success: boolean;
+    valid: boolean;
+    email?: string;
+    domain?: string;
+    mxHost?: string;
+    reason?: string;
+    message: string;
+  }> {
     if (typeof rawEmail !== "string") {
-      return res.status(400).json({ success: false, valid: false, message: "অনুগ্রহ করে সঠিক ইমেইল অ্যাড্রেস লিখুন।" });
+      return { httpStatus: 400, success: false, valid: false, message: "অনুগ্রহ করে সঠিক ইমেইল অ্যাড্রেস লিখুন।" };
     }
 
     const cleanEmail = rawEmail.trim().toLowerCase();
     if (!cleanEmail || cleanEmail.length > 254 || cleanEmail.length < 6) {
-      return res.json({ success: false, valid: false, message: "ইমেইল অ্যাড্রেসের দৈর্ঘ্য সঠিক নয়।" });
+      return { success: false, valid: false, message: "ইমেইল অ্যাড্রেসের দৈর্ঘ্য সঠিক নয়।" };
     }
 
     const emailRegex = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i;
     if (!emailRegex.test(cleanEmail)) {
-      return res.json({ success: false, valid: false, message: "ভুল ইমেইল ফরম্যাট! সঠিক ইমেইল অ্যাড্রেস লিখুন।" });
+      return { success: false, valid: false, message: "ভুল ইমেইল ফরম্যাট! সঠিক ইমেইল অ্যাড্রেস লিখুন।" };
     }
 
     const parts = cleanEmail.split("@");
     if (parts.length !== 2) {
-      return res.json({ success: false, valid: false, message: "ভুল ইমেইল ফরম্যাট!" });
+      return { success: false, valid: false, message: "ভুল ইমেইল ফরম্যাট!" };
     }
 
     const [localPart, domain] = parts;
@@ -321,12 +468,12 @@ export async function getApp() {
       DISPOSABLE_EMAIL_DOMAINS.has(domain) ||
       /(tempmail|temp-mail|fakemail|trashmail|10minute|throwaway|guerrilla|mailinator|yopmail|discardmail|burnermail)/i.test(domain)
     ) {
-      return res.json({
+      return {
         success: false,
         valid: false,
         reason: "disposable_domain",
         message: "টেম্পোরারি বা ফেক ইমেইল ডোমেইন শনাক্ত হয়েছে! আসল জিমেইল বা অফিশিয়াল ইমেইল দিন।"
-      });
+      };
     }
 
     if (domain === "gmail.com" || domain === "googlemail.com") {
@@ -337,34 +484,34 @@ export async function getApp() {
         baseLocal.endsWith(".") ||
         baseLocal.includes("..")
       ) {
-        return res.json({
+        return {
           success: false,
           valid: false,
           reason: "invalid_gmail_syntax",
           message: "এটি আসল Gmail ফরম্যাট নয়! Gmail নামের মাঝে ভুল চিহ্ন বা ডট রয়েছে।"
-        });
+        };
       }
 
       const bareName = baseLocal.replace(/\./g, "");
       if (bareName.length < 6 || baseLocal.length > 30) {
-        return res.json({
+        return {
           success: false,
           valid: false,
           reason: "invalid_gmail_length",
           message: "আসল Gmail নাম কমপক্ষে ৬ অক্ষরের হতে হবে (যেমন: yourname@gmail.com)।"
-        });
+        };
       }
 
       if (
         /^(.)\1+$/.test(bareName) ||
         /^(test|fake|demo|admin|user|asdf|qwerty|123456|1234567|12345678|123456789|abcdef|xyz123|example|noreply|null|none|dummy|temp)\d*$/i.test(bareName)
       ) {
-        return res.json({
+        return {
           success: false,
           valid: false,
           reason: "dummy_gmail_name",
           message: "ডামি বা ফেক Gmail নাম গ্রহণযোগ্য নয়! আপনার আসল জিমেইল অ্যাড্রেস দিন।"
-        });
+        };
       }
     }
 
@@ -379,36 +526,192 @@ export async function getApp() {
         .sort((a, b) => a.priority - b.priority);
 
       if (activeMx.length === 0) {
-        return res.json({
+        return {
           success: false,
           valid: false,
           reason: "no_mx_records",
           message: "এই ইমেইল ডোমেইনের কোনো সচল মেইল সার্ভার (MX) খুঁজে পাওয়া যায়নি!"
-        });
+        };
       }
 
-      return res.json({
+      return {
         success: true,
         valid: true,
         email: cleanEmail,
         domain,
         mxHost: activeMx[0].exchange,
         message: "সার্ভার ইমেইলের ডোমেইন, মেইল সার্ভার (MX) এবং ফরম্যাট সঠিক হিসেবে যাচাই করেছে।"
-      });
+      };
     } catch (dnsErr: any) {
       if (dnsErr?.code === "ENOTFOUND" || dnsErr?.code === "ENODATA") {
-        return res.json({
+        return {
           success: false,
           valid: false,
           reason: "invalid_domain",
           message: "ফেক বা অস্তিত্বহীন ইমেইল ডোমেইন! এই ডোমেইনে কোনো ইমেইল সার্ভার নেই।"
-        });
+        };
       }
-      return res.json({
+      return {
         success: false,
         valid: false,
         reason: "dns_lookup_failed",
         message: "ইমেইল ডোমেইনটি সার্ভার থেকে যাচাই করা যায়নি। অনুগ্রহ করে সঠিক ইমেইল দিন।"
+      };
+    }
+  }
+
+  app.post("/api/verify-email", async (req, res) => {
+    const result = await validateEmailServerSide(req.body?.email);
+    const { httpStatus, ...payload } = result;
+    return res.status(httpStatus || 200).json(payload);
+  });
+
+  // Verified User Registration Endpoint (Enforces WhatsApp SMS OTP Token + Email Check on Server)
+  app.post("/api/register-user", async (req, res) => {
+    try {
+      const {
+        email,
+        password,
+        whatsapp,
+        phoneIdToken,
+        googleIdToken,
+        registrationDevice,
+        clientIp,
+      } = req.body || {};
+
+      const cleanEmail = String(email || "").trim().toLowerCase();
+      if (!cleanEmail) {
+        return res.status(400).json({ success: false, message: "অনুগ্রহ করে সঠিক ইমেইল অ্যাড্রেস লিখুন।" });
+      }
+      if (typeof password !== "string" || password.length < 6) {
+        return res.status(400).json({ success: false, message: "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।" });
+      }
+
+      // 1. Verify Google ID Token (if Google popup used) OR validate Email syntax + MX on server
+      let verifiedGoogleUid = "";
+      if (googleIdToken) {
+        const googleClaims = await verifyFirebaseIdToken(String(googleIdToken));
+        if (!googleClaims || String(googleClaims.email || "").trim().toLowerCase() !== cleanEmail) {
+          return res.status(403).json({
+            success: false,
+            message: "Google ইমেইল ভেরিফিকেশন টোকেন সঠিক নয়। অনুগ্রহ করে আবার যাচাই করুন।"
+          });
+        }
+        verifiedGoogleUid = String(googleClaims.sub || "");
+      } else {
+        const emailCheck = await validateEmailServerSide(cleanEmail);
+        if (!emailCheck.valid) {
+          return res.status(400).json({ success: false, message: emailCheck.message });
+        }
+      }
+
+      // 2. Load global settings for blacklist & govt series check
+      let blacklistedNumbers: string[] = [];
+      let blockGovtSeries = true;
+      try {
+        const settingsSnap = await getDoc(doc(db, "settings", "global"));
+        if (settingsSnap.exists()) {
+          const s = settingsSnap.data() || {};
+          if (Array.isArray(s.blacklistedNumbers)) blacklistedNumbers = s.blacklistedNumbers;
+          if (s.blockGovtSeries === false) blockGovtSeries = false;
+        }
+      } catch (_) {}
+
+      const phoneValidation = validateWhatsAppServer(String(whatsapp || ""), blacklistedNumbers, blockGovtSeries);
+      if (!phoneValidation.isValid) {
+        return res.status(400).json({
+          success: false,
+          message: phoneValidation.error || "সঠিক হোয়াটসঅ্যাপ নম্বর দিন।"
+        });
+      }
+
+      // 3. Enforce genuine Firebase Phone Auth SMS OTP Token verification on server
+      const phoneClaims = await verifyFirebaseIdToken(String(phoneIdToken || ""));
+      if (!phoneClaims || !phoneClaims.phone_number) {
+        return res.status(403).json({
+          success: false,
+          message: "হোয়াটসঅ্যাপ / ফোন নম্বর SMS OTP দিয়ে যাচাই করা হয়নি! পুনরায় SMS OTP কনফার্ম করুন।"
+        });
+      }
+
+      const tokenPhoneDigits = String(phoneClaims.phone_number).replace(/\D/g, "");
+      const submittedPhoneDigits = phoneValidation.formatted.replace(/\D/g, "");
+      const tokenTail10 = tokenPhoneDigits.slice(-10);
+      const submittedTail10 = submittedPhoneDigits.slice(-10);
+      if (!tokenTail10 || tokenTail10 !== submittedTail10) {
+        return res.status(403).json({
+          success: false,
+          message: "ভেরিফাই করা ফোন নম্বর ও প্রদত্ত হোয়াটসঅ্যাপ নম্বর মিলছে না!"
+        });
+      }
+
+      // 4. Enforce unique email and phone on the server
+      const dupEmailSnap = await getDocs(query(collection(db, "users"), where("email", "==", cleanEmail)));
+      if (!dupEmailSnap.empty) {
+        return res.status(409).json({
+          success: false,
+          message: "এই ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা রয়েছে। অন্য ইমেইল ব্যবহার করুন বা লগইন করুন।"
+        });
+      }
+
+      const phoneCandidates = Array.from(
+        new Set([
+          phoneValidation.formatted,
+          submittedPhoneDigits,
+          submittedPhoneDigits.startsWith("01") ? `88${submittedPhoneDigits}` : "",
+          submittedPhoneDigits.startsWith("01") ? `+88${submittedPhoneDigits}` : "",
+          String(phoneClaims.phone_number || ""),
+        ].filter(Boolean))
+      );
+      for (const candidate of phoneCandidates) {
+        const dupPhoneSnap = await getDocs(query(collection(db, "users"), where("whatsapp", "==", candidate)));
+        if (!dupPhoneSnap.empty) {
+          return res.status(409).json({
+            success: false,
+            message: "এই হোয়াটসঅ্যাপ নম্বর দিয়ে ইতিমধ্যে একটি অ্যাকাউন্ট রয়েছে! একই নম্বরে দুটি অ্যাকাউন্ট খোলা যাবে না।"
+          });
+        }
+      }
+
+      const forwardedIp = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+      const detectedIp = forwardedIp || String(req.socket?.remoteAddress || "").trim() || String(clientIp || "").trim();
+      const newUserId = verifiedGoogleUid || String(phoneClaims.sub || "") || crypto.randomBytes(12).toString("base64url");
+      const shortId = Math.floor(100000 + Math.random() * 900000).toString();
+      const safeDevice = String(registrationDevice || req.headers["user-agent"] || "Unknown").slice(0, 140);
+
+      const newProfile = {
+        uid: newUserId,
+        userId: shortId,
+        email: cleanEmail,
+        password,
+        whatsapp: phoneValidation.formatted,
+        isWhatsAppVerified: true,
+        isEmailVerified: true,
+        registrationIp: detectedIp,
+        registrationDevice: safeDevice,
+        isSuspiciousGovt: phoneValidation.isGovtSuspect || false,
+        suspiciousReason: phoneValidation.reason || "",
+        displayName: cleanEmail.split("@")[0] || "User",
+        photoURL: `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanEmail.split("@")[0] || "User")}&background=random`,
+        role: "user",
+        balance: 0,
+        isPremium: false,
+        isVerified: false,
+        isApproved: false,
+        createdAt: new Date().toISOString(),
+      };
+
+      await executeSupabaseDbOp(
+        { op: "setDoc", collection: "users", id: newUserId, data: newProfile, merge: false },
+        { allowSystemUserCreate: true }
+      );
+
+      return res.json({ success: true, profile: newProfile });
+    } catch (error: any) {
+      console.error("[/api/register-user] error:", error?.message || error);
+      return res.status(500).json({
+        success: false,
+        message: error?.message || "অ্যাকাউন্ট তৈরি করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।"
       });
     }
   });

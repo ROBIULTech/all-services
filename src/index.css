@@ -420,6 +420,10 @@
   border-color: rgba(255, 255, 255, 0.12) !important;
   color: #f4f4f8 !important;
 }
+.admin-cosmos-theme select option {
+  background-color: #171722;
+  color: #f4f4f8;
+}
 .admin-cosmos-theme input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):focus,
 .admin-cosmos-theme select:focus,
 .admin-cosmos-theme textarea:focus {

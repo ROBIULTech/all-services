@@ -315,7 +315,18 @@ function toFallbackWritePayload(val: any): any {
   return val;
 }
 
-async function executeFirestoreFallbackOp(body: any): Promise<any> {
+export interface DbExecOptions {
+  allowSystemUserCreate?: boolean;
+}
+
+function isAllowedBootstrapUser(id: string, data: Record<string, any>): boolean {
+  const email = String(data?.email || "").trim().toLowerCase();
+  if (id === "admin-user-id" && email === "secure.node.admin@gmail.com") return true;
+  if (id === "test-user-id" && email === "user@gmail.com") return true;
+  return false;
+}
+
+async function executeFirestoreFallbackOp(body: any, options?: DbExecOptions): Promise<any> {
   const fdb = getFallbackFirestore();
   if (!fdb) {
     throw new Error(
@@ -326,11 +337,22 @@ async function executeFirestoreFallbackOp(body: any): Promise<any> {
   const op = String(body?.op || "").trim();
 
   if (op === "writeBatch") {
-    const batch = fsWriteBatch(fdb);
     const ops = Array.isArray(body?.ops) ? body.ops : [];
     for (const item of ops) {
       const colName = String(item?.collection || "").trim();
       resolveTable(colName);
+      if (colName === "users") {
+        const mappedOp = item.type === "set" ? "setDoc" : item.type === "update" ? "updateDoc" : "deleteDoc";
+        await executeFirestoreFallbackOp(
+          { op: mappedOp, collection: colName, id: item.id, data: item.data, merge: item.merge },
+          options
+        );
+      }
+    }
+    const batch = fsWriteBatch(fdb);
+    for (const item of ops) {
+      const colName = String(item?.collection || "").trim();
+      if (colName === "users") continue;
       const docId = String(item?.id || "").trim();
       const ref = fsDoc(fdb, colName, docId);
       if (item.type === "set") {
@@ -385,12 +407,33 @@ async function executeFirestoreFallbackOp(body: any): Promise<any> {
 
   if (op === "setDoc") {
     if (!id) throw new Error("Document ID is required");
+    const isMerge = Boolean(body?.merge);
+    if (collectionName === "users") {
+      const existingSnap = await fsGetDoc(fsDoc(fdb, "users", id));
+      const exists = existingSnap.exists();
+      if (isMerge && !exists) {
+        throw new Error("Invalid operation: User profile does not exist");
+      }
+      if (!isMerge && !exists && !options?.allowSystemUserCreate) {
+        const incoming = body?.data || {};
+        if (!isAllowedBootstrapUser(id, incoming)) {
+          const trashSnap = await fsGetDoc(fsDoc(fdb, "trash", id));
+          const isTrashUserRestore = trashSnap.exists() && trashSnap.data()?.type === "user";
+          if (!isTrashUserRestore) {
+            throw new Error("Unauthorized user creation: Registration requires WhatsApp and email verification");
+          }
+        }
+      }
+    }
     const payload = toFallbackWritePayload(body?.data || {});
-    await fsSetDoc(fsDoc(fdb, collectionName, id), payload, { merge: Boolean(body?.merge) });
+    await fsSetDoc(fsDoc(fdb, collectionName, id), payload, { merge: isMerge });
     return { id, data: resolveWritePayload(body?.data || {}) };
   }
 
   if (op === "addDoc") {
+    if (collectionName === "users") {
+      throw new Error("Invalid operation: Direct user creation is not allowed");
+    }
     const payload = toFallbackWritePayload(body?.data || {});
     const ref = await fsAddDoc(fsCollection(fdb, collectionName), payload);
     return { id: ref.id, data: resolveWritePayload(body?.data || {}) };
@@ -412,7 +455,7 @@ async function executeFirestoreFallbackOp(body: any): Promise<any> {
   throw new Error(`Unsupported db operation: ${op}`);
 }
 
-export async function executeSupabaseDbOp(body: any): Promise<any> {
+export async function executeSupabaseDbOp(body: any, options?: DbExecOptions): Promise<any> {
   if (!isSupabaseConfigured()) {
     if (!warnedFallback) {
       warnedFallback = true;
@@ -420,7 +463,7 @@ export async function executeSupabaseDbOp(body: any): Promise<any> {
         "[DB] SUPABASE_URL / SUPABASE_SECRET_KEY not set in environment; using Firestore fallback."
       );
     }
-    return executeFirestoreFallbackOp(body);
+    return executeFirestoreFallbackOp(body, options);
   }
 
   const supabase = getSupabaseClient();
@@ -429,13 +472,16 @@ export async function executeSupabaseDbOp(body: any): Promise<any> {
   if (op === "writeBatch") {
     const ops = Array.isArray(body?.ops) ? body.ops : [];
     for (const item of ops) {
-      await executeSupabaseDbOp({
-        op: item.type === "set" ? "setDoc" : item.type === "update" ? "updateDoc" : "deleteDoc",
-        collection: item.collection,
-        id: item.id,
-        data: item.data,
-        merge: item.merge,
-      });
+      await executeSupabaseDbOp(
+        {
+          op: item.type === "set" ? "setDoc" : item.type === "update" ? "updateDoc" : "deleteDoc",
+          collection: item.collection,
+          id: item.id,
+          data: item.data,
+          merge: item.merge,
+        },
+        options
+      );
     }
     return { ok: true };
   }
@@ -506,13 +552,34 @@ export async function executeSupabaseDbOp(body: any): Promise<any> {
   if (op === "setDoc") {
     if (!id) throw new Error("Document ID is required");
     const cleanIncoming = resolveWritePayload(body?.data || {});
+    const isMerge = Boolean(body?.merge);
     let finalData = cleanIncoming;
-    if (body?.merge) {
+
+    if (table === "users") {
+      const { data: existingRow } = await supabase.from("users").select("data").eq("id", id).maybeSingle();
+      const hasExisting = Boolean(existingRow?.data && typeof existingRow.data === "object");
+
+      if (isMerge) {
+        if (!hasExisting) {
+          throw new Error("Invalid operation: User profile does not exist");
+        }
+        finalData = { ...existingRow.data, ...cleanIncoming };
+      } else if (!hasExisting && !options?.allowSystemUserCreate) {
+        if (!isAllowedBootstrapUser(id, cleanIncoming)) {
+          const { data: trashRow } = await supabase.from("trash").select("data").eq("id", id).maybeSingle();
+          const isTrashUserRestore = trashRow?.data?.type === "user";
+          if (!isTrashUserRestore) {
+            throw new Error("Unauthorized user creation: Registration requires WhatsApp and email verification");
+          }
+        }
+      }
+    } else if (isMerge) {
       const { data: existingRow } = await supabase.from(table).select("data").eq("id", id).maybeSingle();
       if (existingRow?.data && typeof existingRow.data === "object") {
         finalData = { ...existingRow.data, ...cleanIncoming };
       }
     }
+
     const row = buildRow(table, id, finalData);
     const { error } = await supabase.from(table).upsert(row, { onConflict: "id" });
     if (error) throw new Error(error.message);
@@ -520,6 +587,9 @@ export async function executeSupabaseDbOp(body: any): Promise<any> {
   }
 
   if (op === "addDoc") {
+    if (table === "users") {
+      throw new Error("Invalid operation: Direct user creation is not allowed");
+    }
     const newId = crypto.randomBytes(12).toString("base64url");
     const cleanData = resolveWritePayload(body?.data || {});
     const row = buildRow(table, newId, cleanData);

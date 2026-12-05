@@ -1558,9 +1558,8 @@ export default function App() {
     }
 
     try {
-      // Direct merge write without consuming an extra getDoc read quota unit
       const targetRef = doc(db, 'users', uid);
-      await setDoc(targetRef, { balance: numericBalance }, { merge: true });
+      await updateDoc(targetRef, { balance: numericBalance });
       setShowSuccess(true);
     } catch (error: any) {
       const isQuota = error?.code === 'resource-exhausted' || String(error?.message || '').toLowerCase().includes('quota');

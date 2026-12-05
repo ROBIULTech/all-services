@@ -125,6 +125,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
 
   // Phone / WhatsApp Verification Suite States (Firebase Phone Auth)
   const [isPhoneVerified, setIsPhoneVerified] = useState(false);
+  const [verifiedPhoneIdToken, setVerifiedPhoneIdToken] = useState<string>('');
   const [phoneConfirmationResult, setPhoneConfirmationResult] = useState<ConfirmationResult | null>(null);
   const [enteredOtp, setEnteredOtp] = useState<string>('');
   const [otpSent, setOtpSent] = useState(false);
@@ -136,6 +137,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
   // Email Verification Suite States (Server-side Domain/MX & Optional Google Sign-In - No Email Sent)
   const [isEmailVerified, setIsEmailVerified] = useState(false);
   const [verifiedEmailUid, setVerifiedEmailUid] = useState<string>('');
+  const [verifiedGoogleIdToken, setVerifiedGoogleIdToken] = useState<string>('');
   const [emailOtpSending, setEmailOtpSending] = useState(false);
   const [emailOtpSuccessMessage, setEmailOtpSuccessMessage] = useState('');
 
@@ -312,7 +314,9 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
 
     setOtpSending(true);
     try {
-      await phoneConfirmationResult.confirm(code);
+      const phoneCred = await phoneConfirmationResult.confirm(code);
+      const phoneToken = await phoneCred.user.getIdToken();
+      setVerifiedPhoneIdToken(phoneToken);
       setIsPhoneVerified(true);
       setOtpSuccessMessage('আপনার ফোন নম্বর ফায়ারবেস SMS OTP দিয়ে সফলভাবে ভেরিফাইড হয়েছে!');
     } catch (err: any) {
@@ -416,8 +420,10 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
         return;
       }
 
+      const googleToken = await cred.user.getIdToken();
       setEmail(googleEmail);
       setVerifiedEmailUid(cred.user.uid);
+      setVerifiedGoogleIdToken(googleToken);
       setIsEmailVerified(true);
       setEmailOtpSuccessMessage(`Google অ্যাকাউন্ট (${googleEmail}) কোনো মেসেজ ছাড়াই সফলভাবে আসল জিমেইল হিসেবে ভেরিফাইড হয়েছে!`);
     } catch (err: any) {
@@ -570,39 +576,35 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
           // silently handle offline or adblock
         }
 
-        // Flag if client is using suspicious government ISP keywords
-        const isGovtSuspect = phoneValidation.isGovtSuspect || false;
+        // Capture fresh Firebase Phone Auth ID Token for server-side verification
+        let activePhoneToken = verifiedPhoneIdToken;
+        if (auth.currentUser?.phoneNumber) {
+          activePhoneToken = await auth.currentUser.getIdToken(true).catch(() => activePhoneToken);
+        }
+        if (!activePhoneToken) {
+          throw new Error('ফোন নম্বর ভেরিফিকেশন সেশন পাওয়া যায়নি! অনুগ্রহ করে পুনরায় SMS OTP দিয়ে ফোন যাচাই করুন।');
+        }
 
-        // Create a new user profile in Firestore with pending approval
-        const newUserId = verifiedEmailUid
-          || ((auth.currentUser && auth.currentUser.email?.toLowerCase() === cleanEmail)
-            ? auth.currentUser.uid
-            : doc(collection(db, 'users')).id);
-        const shortId = Math.floor(100000 + Math.random() * 900000).toString();
-        const newProfile = {
-          uid: newUserId,
-          userId: shortId,
-          email: cleanEmail,
-          password: password,
-          whatsapp: phoneValidation.formatted,
-          isWhatsAppVerified: true,
-          isEmailVerified: true,
-          registrationIp: clientIp,
-          registrationDevice: `${deviceType} (${navigator.platform || ''})`,
-          isSuspiciousGovt: isGovtSuspect,
-          suspiciousReason: phoneValidation.reason || '',
-          displayName: cleanEmail.split('@')[0] || 'User',
-          photoURL: `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanEmail.split('@')[0] || 'User')}&background=random`,
-          role: 'user',
-          balance: 0,
-          isPremium: false,
-          isVerified: false,
-          isApproved: false, // Must be approved by admin in Admin Panel
-          createdAt: new Date()
-        };
+        // Register securely through server endpoint (server enforces Phone OTP token + Email check + role/balance lock)
+        const regRes = await fetch('/api/register-user', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: cleanEmail,
+            password,
+            whatsapp: phoneValidation.formatted,
+            phoneIdToken: activePhoneToken,
+            googleIdToken: verifiedGoogleIdToken || '',
+            registrationDevice: `${deviceType} (${navigator.platform || ''})`,
+            clientIp,
+          }),
+        });
+        const regData = await regRes.json().catch(() => ({}));
+        if (!regRes.ok || !regData?.success || !regData?.profile) {
+          throw new Error(regData?.message || 'অ্যাকাউন্ট তৈরি করা যায়নি। অনুগ্রহ করে পুনরায় যাচাই করে চেষ্টা করুন।');
+        }
 
-        // Immediately persist to Firestore so it shows up in Admin Panel "ইউজার অ্যাপ্রুভ" tab!
-        await setDoc(doc(db, 'users', newUserId), newProfile);
+        const newProfile = regData.profile;
         await signOut(auth).catch(() => {});
 
         setPendingProfile(newProfile);
@@ -778,6 +780,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                       if (!isLogin) {
                         setIsEmailVerified(false);
                         setVerifiedEmailUid('');
+                        setVerifiedGoogleIdToken('');
                         setEmailOtpSuccessMessage('');
                       }
                     }}
@@ -824,6 +827,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                           onClick={() => {
                             setIsEmailVerified(false);
                             setVerifiedEmailUid('');
+                            setVerifiedGoogleIdToken('');
                             setEmailOtpSuccessMessage('');
                             signOut(auth).catch(() => {});
                           }}
@@ -889,6 +893,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                         onChange={(e) => {
                           setWhatsapp(e.target.value);
                           setIsPhoneVerified(false);
+                          setVerifiedPhoneIdToken('');
                           setOtpSent(false);
                           setPhoneConfirmationResult(null);
                           setEnteredOtp('');
@@ -917,6 +922,7 @@ export const Login: React.FC<LoginProps> = ({ onLogin, globalSettings }) => {
                         type="button"
                         onClick={() => {
                           setIsPhoneVerified(false);
+                          setVerifiedPhoneIdToken('');
                           setOtpSent(false);
                           setPhoneConfirmationResult(null);
                           setEnteredOtp('');

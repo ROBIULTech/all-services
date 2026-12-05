@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   LayoutDashboard, 
   Users, 
@@ -236,6 +236,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   const isCosmosDark = adminThemeMode === 'dark';
   const [reportStartDate, setReportStartDate] = useState('');
   const [reportEndDate, setReportEndDate] = useState('');
+  const [revenueRange, setRevenueRange] = useState<'7d' | '30d'>('7d');
   const [isCopiedUserUrl, setIsCopiedUserUrl] = useState(false);
   const [isMessageModalOpen, setIsMessageModalOpen] = useState(false);
   const [messageUser, setMessageUser] = useState<UserProfile | null>(null);
@@ -770,7 +771,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const filteredApprovalUsers = allUsers.filter(u => {
-    if (u.role === 'admin') return false;
+    if (u.role !== 'user') return false;
     
     // Status filter
     if (approvalStatusFilter === 'pending' && u.isApproved === true) return false;
@@ -1442,15 +1443,75 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
     }))
   ];
 
-  const salesData = [
-    { name: 'Mon', revenue: 4000 },
-    { name: 'Tue', revenue: 3000 },
-    { name: 'Wed', revenue: 2000 },
-    { name: 'Thu', revenue: 2780 },
-    { name: 'Fri', revenue: 1890 },
-    { name: 'Sat', revenue: 2390 },
-    { name: 'Sun', revenue: 3490 },
-  ];
+  const salesData = useMemo(() => {
+    const daysCount = revenueRange === '30d' ? 30 : 7;
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    const parseOrderDate = (createdAt: any): Date | null => {
+      if (!createdAt) return null;
+      if (typeof createdAt?.toDate === 'function') {
+        const d = createdAt.toDate();
+        return isNaN(d.getTime()) ? null : d;
+      }
+      if (typeof createdAt?.seconds === 'number') {
+        const d = new Date(createdAt.seconds * 1000);
+        return isNaN(d.getTime()) ? null : d;
+      }
+      const d = new Date(createdAt);
+      return isNaN(d.getTime()) ? null : d;
+    };
+
+    const toDayKey = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+    const dayBuckets = new Map<string, { revenue: number; ordersCount: number }>();
+
+    for (let i = daysCount - 1; i >= 0; i--) {
+      const d = new Date(todayStart);
+      d.setDate(todayStart.getDate() - i);
+      dayBuckets.set(toDayKey(d), { revenue: 0, ordersCount: 0 });
+    }
+
+    orders.forEach((o) => {
+      if (o.status === 'rejected') return;
+      if (o.serviceTitle?.toLowerCase().includes('recharge')) return;
+      const d = parseOrderDate(o.createdAt);
+      if (!d) return;
+      const key = toDayKey(d);
+      const bucket = dayBuckets.get(key);
+      if (bucket) {
+        bucket.revenue += Number(o.price) || 0;
+        bucket.ordersCount += 1;
+      }
+    });
+
+    const result: { name: string; fullDate: string; revenue: number; ordersCount: number }[] = [];
+    for (let i = daysCount - 1; i >= 0; i--) {
+      const d = new Date(todayStart);
+      d.setDate(todayStart.getDate() - i);
+      const key = toDayKey(d);
+      const bucket = dayBuckets.get(key) || { revenue: 0, ordersCount: 0 };
+      const label =
+        daysCount === 7
+          ? d.toLocaleDateString('en-US', { weekday: 'short' })
+          : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const fullDate = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      result.push({
+        name: label,
+        fullDate,
+        revenue: Math.round(bucket.revenue),
+        ordersCount: bucket.ordersCount,
+      });
+    }
+
+    return result;
+  }, [orders, revenueRange]);
+
+  const totalRangeRevenue = useMemo(
+    () => salesData.reduce((sum, item) => sum + item.revenue, 0),
+    [salesData]
+  );
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2127,11 +2188,21 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
                 {/* Charts Section */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                   <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-                    <div className="flex items-center justify-between mb-6">
-                      <h3 className="font-bold text-lg">Revenue Growth</h3>
-                      <select className="bg-slate-50 border-none text-sm rounded-lg px-3 py-1 outline-none">
-                        <option>Last 7 days</option>
-                        <option>Last 30 days</option>
+                    <div className="flex items-center justify-between gap-4 mb-6">
+                      <div>
+                        <h3 className="font-bold text-lg">Revenue Growth</h3>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {revenueRange === '30d' ? 'Last 30 days' : 'Last 7 days'} total: ৳{totalRangeRevenue.toLocaleString()}
+                        </p>
+                      </div>
+                      <select
+                        value={revenueRange}
+                        onChange={(e) => setRevenueRange(e.target.value as '7d' | '30d')}
+                        aria-label="Select revenue growth range"
+                        className="bg-slate-50 border border-slate-200 text-sm rounded-lg px-3 py-1.5 outline-none cursor-pointer"
+                      >
+                        <option value="7d">Last 7 days</option>
+                        <option value="30d">Last 30 days</option>
                       </select>
                     </div>
                     <div style={{ width: '100%', height: 300, minWidth: 200, minHeight: 300 }}>
@@ -2144,9 +2215,26 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
                             </linearGradient>
                           </defs>
                           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isCosmosDark ? "rgba(255,255,255,0.06)" : "#f1f5f9"} />
-                          <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: isCosmosDark ? '#8b8ba6' : '#94a3b8', fontSize: 12}} dy={10} />
-                          <YAxis axisLine={false} tickLine={false} tick={{fill: isCosmosDark ? '#8b8ba6' : '#94a3b8', fontSize: 12}} />
-                          <Tooltip 
+                          <XAxis
+                            dataKey="name"
+                            axisLine={false}
+                            tickLine={false}
+                            interval={revenueRange === '30d' ? 4 : 0}
+                            tick={{fill: isCosmosDark ? '#8b8ba6' : '#94a3b8', fontSize: 12}}
+                            dy={10}
+                          />
+                          <YAxis
+                            axisLine={false}
+                            tickLine={false}
+                            tickFormatter={(val) => `৳${val}`}
+                            tick={{fill: isCosmosDark ? '#8b8ba6' : '#94a3b8', fontSize: 12}}
+                          />
+                          <Tooltip
+                            formatter={(value: any, _name: any, props: any) => [
+                              `৳${Number(value || 0).toLocaleString()} (${props?.payload?.ordersCount || 0} orders)`,
+                              'Revenue'
+                            ]}
+                            labelFormatter={(_label: any, payload: any) => payload?.[0]?.payload?.fullDate || _label}
                             contentStyle={isCosmosDark
                               ? { backgroundColor: '#12121a', borderRadius: '12px', border: '1px solid rgba(139,124,248,0.35)', color: '#f4f4f8', boxShadow: '0 12px 24px -4px rgb(0 0 0 / 0.5)' }
                               : { backgroundColor: '#fff', borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }
