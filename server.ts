@@ -25,6 +25,51 @@ function sanitizeApiKeyValue(raw: any): string {
   return val;
 }
 
+function normalizeDobToYyyyMmDd(raw: any): string {
+  const bnToEnDigits = (s: string) =>
+    s.replace(/[০-৯]/g, (d) => String("০১২৩৪৫৬৭৮৯".indexOf(d)));
+  const cleaned = bnToEnDigits(String(raw || "")).trim();
+  if (!cleaned) return "";
+
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+
+  // Already YYYY-MM-DD, YYYY/MM/DD, or YYYY.MM.DD
+  const ymd = cleaned.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (ymd) {
+    const y = Number(ymd[1]);
+    const m = Number(ymd[2]);
+    const d = Number(ymd[3]);
+    if (y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${y}-${pad2(m)}-${pad2(d)}`;
+    }
+  }
+
+  // DD/MM/YYYY, DD-MM-YYYY, or DD.MM.YYYY (e.g. 20/12/1975)
+  const dmy = cleaned.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
+  if (dmy) {
+    const d = Number(dmy[1]);
+    const m = Number(dmy[2]);
+    const y = Number(dmy[3]);
+    if (y >= 1900 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+      return `${y}-${pad2(m)}-${pad2(d)}`;
+    }
+  }
+
+  // DD Mon YYYY (e.g. 20 Dec 1975)
+  const dMonY = cleaned.match(/^(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})$/);
+  if (dMonY) {
+    const months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    const mIdx = months.indexOf(dMonY[2].slice(0, 3).toLowerCase());
+    const d = Number(dMonY[1]);
+    const y = Number(dMonY[3]);
+    if (mIdx !== -1 && y >= 1900 && y <= 2100 && d >= 1 && d <= 31) {
+      return `${y}-${pad2(mIdx + 1)}-${pad2(d)}`;
+    }
+  }
+
+  return cleaned;
+}
+
 // Token cache to avoid repeated requests
 const tokenCache: Record<string, { token: string, expiresAt: number }> = {};
 
@@ -829,7 +874,7 @@ export async function getApp() {
   app.post("/api/service/server-copy", async (req, res) => {
     const { nid, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
     const trimmedNid = String(nid || "").trim();
-    const trimmedDob = String(dob || "").trim();
+    const trimmedDob = normalizeDobToYyyyMmDd(dob);
 
     if (!trimmedNid || !trimmedDob) {
       return res.status(400).json({ success: false, error: "NID এবং জন্ম তারিখ (DOB) প্রয়োজন।" });
@@ -1062,7 +1107,9 @@ export async function getApp() {
   // Auto NID API
   app.post("/api/service/auto-nid", async (req, res) => {
     const { nid, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
-    if (!nid || !dob) return res.status(400).json({ success: false, error: "NID and DOB are required" });
+    const trimmedNid = String(nid || "").trim();
+    const trimmedDob = normalizeDobToYyyyMmDd(dob);
+    if (!trimmedNid || !trimmedDob) return res.status(400).json({ success: false, error: "NID and DOB are required" });
 
     let resolvedApiKey = String(apiKey || process.env.AUTO_NID_API_KEY || "").trim();
     let resolvedApiUrl = String(apiUrl || process.env.AUTO_NID_API_URL || "").trim();
@@ -1105,8 +1152,8 @@ export async function getApp() {
     if (!targetUrl.searchParams.has("key") && finalToken) {
       targetUrl.searchParams.set("key", finalToken);
     }
-    targetUrl.searchParams.set("nid", String(nid).trim());
-    targetUrl.searchParams.set("dob", String(dob).trim());
+    targetUrl.searchParams.set("nid", trimmedNid);
+    targetUrl.searchParams.set("dob", trimmedDob);
 
     try {
       const apiRes = await axios.get(targetUrl.toString(), {
@@ -1133,8 +1180,8 @@ export async function getApp() {
           success: true,
           data: {
             message: "Auto NID PDF generated successfully via API",
-            nid: String(nid).trim(),
-            dob: String(dob).trim(),
+            nid: trimmedNid,
+            dob: trimmedDob,
             pdfUrl: pdfResultUrl
           }
         });
@@ -1205,8 +1252,8 @@ export async function getApp() {
         success: true,
         data: {
           message: parsedJson?.message || "Auto NID generated successfully via API",
-          nid: String(nid).trim(),
-          dob: String(dob).trim(),
+          nid: trimmedNid,
+          dob: trimmedDob,
           pdfUrl: resolvedPdfUrl,
           result: payload,
           ...(Object.keys(providerMeta).length ? { _providerMeta: providerMeta } : {})
@@ -1250,7 +1297,7 @@ export async function getApp() {
     const trimmedPhone = String(phone || "").trim();
     const trimmedNumber = String(number || trimmedPhone || "").trim();
     const trimmedCategory = String(category || "").trim();
-    const trimmedDob = String(dob || "").trim();
+    const trimmedDob = normalizeDobToYyyyMmDd(dob);
     if (!trimmedNumber && !trimmedPhone) {
       return res.status(400).json({ success: false, error: "যাচাইয়ের জন্য ফোন নম্বর বা তথ্য লিখুন।" });
     }
@@ -1959,7 +2006,7 @@ export async function getApp() {
   app.post("/api/service/nid-pass-set", async (req, res) => {
     const { nid, dob, token: securityToken, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body;
     const trimmedNid = String(nid || "").trim();
-    const trimmedDob = String(dob || "").trim();
+    const trimmedDob = normalizeDobToYyyyMmDd(dob);
     const trimmedSecurityToken = String(securityToken || "").trim();
 
     if (!trimmedNid || !trimmedDob || !trimmedSecurityToken) {
@@ -2178,7 +2225,7 @@ export async function getApp() {
   app.post("/api/service/nid-verify", async (req, res) => {
     const { nid, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body || {};
     const trimmedNid = String(nid || "").trim();
-    const trimmedDob = String(dob || "").trim();
+    const trimmedDob = normalizeDobToYyyyMmDd(dob);
 
     if (!trimmedNid || !trimmedDob) {
       return res.status(400).json({ success: false, error: "NID এবং জন্ম তারিখ (DOB) প্রয়োজন।" });
@@ -2406,7 +2453,7 @@ export async function getApp() {
   app.post("/api/service/nid-to-tin", async (req, res) => {
     const { nid, dob, apiKey, apiUrl, isTokenBased, tokenUrl } = req.body || {};
     const trimmedNid = String(nid || "").trim();
-    const trimmedDob = String(dob || "").trim();
+    const trimmedDob = normalizeDobToYyyyMmDd(dob);
 
     if (!trimmedNid) {
       return res.status(400).json({ success: false, error: "এনআইডি (NID) নম্বর প্রয়োজন।" });
