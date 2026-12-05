@@ -552,13 +552,17 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
     return false;
   });
   
-  const filteredPremiumUsers = allUsers.filter(u => u.isPremium && (
+  const isAdminAccount = (u: UserProfile) =>
+    u.role?.toLowerCase() === 'admin' ||
+    u.email?.toLowerCase() === 'secure.node.admin@gmail.com';
+
+  const filteredPremiumUsers = allUsers.filter(u => !isAdminAccount(u) && u.isPremium && (
     u.displayName?.toLowerCase().includes(premiumSearchQuery.toLowerCase()) ||
     u.email?.toLowerCase().includes(premiumSearchQuery.toLowerCase()) ||
     u.userId?.toLowerCase().includes(premiumSearchQuery.toLowerCase())
   ));
 
-  const filteredRegularUsers = allUsers.filter(u => !u.isPremium && (
+  const filteredRegularUsers = allUsers.filter(u => !isAdminAccount(u) && !u.isPremium && (
     u.displayName?.toLowerCase().includes(premiumSearchQuery.toLowerCase()) ||
     u.email?.toLowerCase().includes(premiumSearchQuery.toLowerCase()) ||
     u.userId?.toLowerCase().includes(premiumSearchQuery.toLowerCase())
@@ -567,28 +571,32 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   const [serviceCategoryFilter, setServiceCategoryFilter] = useState('All');
 
   const filteredUsers = allUsers.filter(u => {
+    if (isAdminAccount(u)) return false;
+
     const matchesSearch = u.displayName?.toLowerCase().includes(userSearchQuery.toLowerCase()) ||
       u.email?.toLowerCase().includes(userSearchQuery.toLowerCase()) ||
       u.userId?.toLowerCase().includes(userSearchQuery.toLowerCase()) ||
       u.whatsapp?.toLowerCase().includes(userSearchQuery.toLowerCase());
     
     if (userTypeFilter === 'Admin') {
-      return matchesSearch && (u.role?.toLowerCase() === 'admin' || u.role?.toLowerCase() === 'sub-admin');
+      return matchesSearch && u.role?.toLowerCase() === 'sub-admin';
     }
     if (userTypeFilter === 'User') {
       return matchesSearch && u.role?.toLowerCase() === 'user';
     }
     return matchesSearch;
   }).sort((a, b) => {
-    const roleOrder: { [key: string]: number } = { 'admin': 1, 'sub-admin': 2, 'user': 3 };
-    return (roleOrder[a.role.toLowerCase()] || 4) - (roleOrder[b.role.toLowerCase()] || 4);
+    const roleOrder: { [key: string]: number } = { 'sub-admin': 1, 'user': 2 };
+    return (roleOrder[(a.role || '').toLowerCase()] || 3) - (roleOrder[(b.role || '').toLowerCase()] || 3);
   });
 
-  const filteredReportUsers = allUsers.filter(u => 
-    u.displayName?.toLowerCase().includes(reportUserSearchQuery.toLowerCase()) ||
-    u.email?.toLowerCase().includes(reportUserSearchQuery.toLowerCase()) ||
-    u.userId?.toLowerCase().includes(reportUserSearchQuery.toLowerCase()) ||
-    u.whatsapp?.toLowerCase().includes(reportUserSearchQuery.toLowerCase())
+  const filteredReportUsers = allUsers.filter(u =>
+    !isAdminAccount(u) && (
+      u.displayName?.toLowerCase().includes(reportUserSearchQuery.toLowerCase()) ||
+      u.email?.toLowerCase().includes(reportUserSearchQuery.toLowerCase()) ||
+      u.userId?.toLowerCase().includes(reportUserSearchQuery.toLowerCase()) ||
+      u.whatsapp?.toLowerCase().includes(reportUserSearchQuery.toLowerCase())
+    )
   );
 
   // User Approvals States
@@ -1429,10 +1437,12 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
     ...adminSearchItems.filter(item => 
       item.label.toLowerCase().includes(adminSearchQuery.toLowerCase())
     ),
-    ...allUsers.filter(u => 
-      u.displayName?.toLowerCase().includes(adminSearchQuery.toLowerCase()) ||
-      u.email?.toLowerCase().includes(adminSearchQuery.toLowerCase()) ||
-      u.userId?.toLowerCase().includes(adminSearchQuery.toLowerCase())
+    ...allUsers.filter(u =>
+      !isAdminAccount(u) && (
+        u.displayName?.toLowerCase().includes(adminSearchQuery.toLowerCase()) ||
+        u.email?.toLowerCase().includes(adminSearchQuery.toLowerCase()) ||
+        u.userId?.toLowerCase().includes(adminSearchQuery.toLowerCase())
+      )
     ).map(u => ({
       id: `user-${u.uid}`,
       label: `User: ${u.displayName || u.email} (${u.userId || 'No ID'})`,
@@ -2140,7 +2150,7 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
 
                         return [
                           { label: 'Total Revenue', value: `৳${todayRevenue.toLocaleString()}`, change: '+12%', icon: DollarSign, color: 'text-emerald-600', bg: 'bg-emerald-100', tab: 'dashboard' },
-                          { label: 'Total Users', value: userProfile.role === 'admin' ? allUsers.length.toString() : '***', change: userProfile.role === 'admin' ? '+5%' : 'Hidden', icon: Users, color: 'text-blue-600', bg: 'bg-blue-100', tab: 'users', restricted: userProfile.role !== 'admin' },
+                          { label: 'Total Users', value: userProfile.role === 'admin' ? allUsers.filter(u => !isAdminAccount(u)).length.toString() : '***', change: userProfile.role === 'admin' ? '+5%' : 'Hidden', icon: Users, color: 'text-blue-600', bg: 'bg-blue-100', tab: 'users', restricted: userProfile.role !== 'admin' },
                           { label: 'Total Orders', value: totalOrders.toString(), change: '+15%', icon: ShoppingBag, color: 'text-purple-600', bg: 'bg-purple-100', tab: 'orders' },
                           { label: 'Pending Orders', value: pendingOrders.toString(), change: 'Action Required', icon: Clock, color: 'text-orange-600', bg: 'bg-orange-100', tab: 'orders' },
                           { label: 'Completed Orders', value: completedOrders.toString(), change: 'Completed', icon: CheckCircle, color: 'text-emerald-600', bg: 'bg-emerald-100', tab: 'completed-orders' },
@@ -2296,7 +2306,7 @@ https://all-services-roan.vercel.app/${customNote ? `\n\n${customNote}` : ''}`;
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {allUsers.slice(0, 5).map((u, i) => (
+                        {allUsers.filter(u => !isAdminAccount(u)).slice(0, 5).map((u, i) => (
                           <tr key={u.uid || `recent-user-${i}`} className="hover:bg-slate-50 transition-colors group">
                             <td className="px-6 py-4">
                               <div className="flex items-center gap-3">
@@ -3618,7 +3628,7 @@ Data: ${order.data || "N/A"}`;
                       <h1 className="text-2xl font-bold tracking-tight">User Management</h1>
                       <button 
                         onClick={async () => {
-                          const usersWithoutId = allUsers.filter(u => !u.userId);
+                          const usersWithoutId = allUsers.filter(u => !isAdminAccount(u) && !u.userId);
                           if (usersWithoutId.length === 0) {
                             alert('All users already have a UserID.');
                             return;
@@ -3683,8 +3693,8 @@ Data: ${order.data || "N/A"}`;
                             <td className="px-3 py-3">
                               <button 
                                 onClick={() => {
-                                  const currentRole = u.role.toLowerCase();
-                                  const nextRole = currentRole === 'admin' ? 'user' : currentRole === 'sub-admin' ? 'admin' : 'sub-admin';
+                                  const currentRole = (u.role || '').toLowerCase();
+                                  const nextRole = currentRole === 'sub-admin' ? 'user' : 'sub-admin';
                                   if (confirm(`Do you want to change ${u.displayName || u.email}'s role to ${nextRole.toUpperCase()}?`)) {
                                     updateUser(u.uid, { role: nextRole });
                                   }
@@ -5324,10 +5334,10 @@ Data: ${order.data || "N/A"}`;
                         <label className="flex items-center gap-2 cursor-pointer">
                           <input 
                             type="checkbox"
-                            checked={selectedUserIds.length === allUsers.length && allUsers.length > 0}
+                            checked={selectedUserIds.length === allUsers.filter(u => !isAdminAccount(u)).length && allUsers.filter(u => !isAdminAccount(u)).length > 0}
                             onChange={(e) => {
                               if (e.target.checked) {
-                                setSelectedUserIds(allUsers.map(u => u.uid));
+                                setSelectedUserIds(allUsers.filter(u => !isAdminAccount(u)).map(u => u.uid));
                               } else {
                                 setSelectedUserIds([]);
                               }
@@ -5349,9 +5359,11 @@ Data: ${order.data || "N/A"}`;
                       <div className="flex-1 overflow-y-auto space-y-2 pr-2 custom-scrollbar">
                         {allUsers
                           .filter(u => 
-                            u.displayName?.toLowerCase().includes(notificationUserSearch.toLowerCase()) ||
-                            u.email?.toLowerCase().includes(notificationUserSearch.toLowerCase()) ||
-                            u.userId?.toLowerCase().includes(notificationUserSearch.toLowerCase())
+                            !isAdminAccount(u) && (
+                              u.displayName?.toLowerCase().includes(notificationUserSearch.toLowerCase()) ||
+                              u.email?.toLowerCase().includes(notificationUserSearch.toLowerCase()) ||
+                              u.userId?.toLowerCase().includes(notificationUserSearch.toLowerCase())
+                            )
                           )
                           .map((u, i) => (
                             <div 
